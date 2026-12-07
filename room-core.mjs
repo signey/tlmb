@@ -1,0 +1,72 @@
+// Logic đồng bộ cho bản Firebase gói Spark (không có Cloud Functions).
+// Mỗi máy tự áp dụng thao tác của mình bằng transaction của Realtime Database trên node rooms/{room}:
+// transaction đảm bảo hai máy không ghi đè nhau, engine.mjs đảm bảo nước đi đúng luật.
+//
+// Node rooms/{room} = { state: "<JSON của RoomStateMachine>" } — lưu dạng chuỗi để RTDB không làm rơi mảng rỗng / null.
+// Lưu ý: ai đăng nhập cũng đọc được state (kể cả bài người khác) — chấp nhận được khi chơi với người quen.
+import { RoomStateMachine, seededRng, ERRORS } from './engine.mjs';
+
+export const DEFAULT_ROOM = 'tlmb-fixed-4p';
+export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || DEFAULT_ROOM;
+
+export function hydrate(node, room) {
+  const sm = new RoomStateMachine(room);
+  if (node && node.state) Object.assign(sm, JSON.parse(node.state)); // giữ nguyên online/pause (khác restore())
+  return sm;
+}
+export const serialize = (sm) => ({ state: JSON.stringify(sm.toJSON()) });
+
+const err = (code) => ({ ok: false, code, message: ERRORS[code] || code });
+
+// ctx: { room, uid, msg, now, seed, online } — now theo giờ server, online = uid này đang có presence
+export function applyAction(node, { room, uid, msg, now, seed, online }) {
+  const sm = hydrate(node, room);
+  const v0 = sm.version;
+  const seat = sm.seatOfToken(uid);
+  let res = { ok: true };
+  switch (msg.type) {
+    case 'claim':
+      res = sm.claim(Number(msg.seat), uid, { force: !!msg.force });
+      if (res.ok) {
+        if (msg.name) sm.setName(Number(msg.seat), msg.name);
+        sm.setOnline(Number(msg.seat), online, now);
+        sm.slots.forEach((s, i) => { if (!s.token && s.online) sm.setOnline(i, false, now); }); // slot cũ vừa nhả
+      }
+      break;
+    case 'rename':
+      res = seat >= 0 ? sm.setName(seat, msg.name) : err('NOT_SEATED');
+      break;
+    case 'start':
+      res = seat >= 0 ? sm.start(now, seededRng(seed)) : err('NOT_SEATED');
+      break;
+    case 'play':
+      res = sm.play(seat, (msg.cards || []).map(Number), now);
+      break;
+    case 'pass':
+      res = sm.pass(seat, now);
+      break;
+    case 'tick':
+      sm.tick(now); // chưa tới hạn thì không đổi gì
+      break;
+    case 'resetLedger':
+      if (seat >= 0 && sm.phase !== 'playing') sm.resetLedger();
+      break;
+    default:
+      res = err('UNKNOWN');
+  }
+  const changed = !node || sm.version !== v0;
+  return { changed, node: changed ? serialize(sm) : node, result: res };
+}
+
+// Đồng bộ online/offline của cả 4 slot theo danh sách uid đang có presence → pause / resume.
+export function applyPresenceAll(node, { room, onlineUids, now }) {
+  if (!node) return { changed: false, node };
+  const sm = hydrate(node, room);
+  const v0 = sm.version;
+  const on = new Set(onlineUids);
+  // xử lý người rời trước, người vào sau để pause/resume đúng thứ tự
+  sm.slots.forEach((s, i) => { if (s.online && !(s.token && on.has(s.token))) sm.setOnline(i, false, now); });
+  sm.slots.forEach((s, i) => { if (!s.online && s.token && on.has(s.token)) sm.setOnline(i, true, now); });
+  const changed = sm.version !== v0;
+  return { changed, node: changed ? serialize(sm) : node };
+}

@@ -1,0 +1,576 @@
+// Tiến Lên Miền Bắc — engine thuần (không phụ thuộc DOM/Node), dùng chung cho server và trình duyệt.
+// Gồm: Cards, RuleEngine, SuggestionEngine, ScoringEngine, RoomStateMachine.
+// Quy ước: chỉ dùng `export const|function|class` (build-sim.mjs gỡ chữ `export` để nhúng vào 1 file HTML).
+
+// ================= CARDS =================
+// id 0..51 = rank*4 + suit. rank 0='3' … 11='A', 12='2'. suit 0=♠ 1=♣ 2=♦ 3=♥.
+export const RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'];
+export const SUITS = ['♠', '♣', '♦', '♥'];
+export const SUIT_NAMES = ['Bích', 'Tép', 'Rô', 'Cơ'];
+export const THREE_SPADES = 0;
+export const rankOf = (c) => c >> 2;
+export const suitOf = (c) => c & 3;
+export const isRed = (c) => (c & 3) >= 2;
+export const isTwo = (c) => (c >> 2) === 12;
+export const cardLabel = (c) => RANKS[rankOf(c)] + SUITS[suitOf(c)];
+export const sortCards = (cs) => [...cs].sort((a, b) => a - b);
+export const sortBySuit = (cs) => [...cs].sort((a, b) => suitOf(a) - suitOf(b) || a - b);
+
+export function makeDeck() {
+  return Array.from({ length: 52 }, (_, i) => i);
+}
+
+// rng: () => số thực [0,1). Fisher–Yates.
+export function shuffle(deck, rng) {
+  const d = [...deck];
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [d[i], d[j]] = [d[j], d[i]];
+  }
+  return d;
+}
+
+// rng xác định từ seed (mulberry32) — dùng cho test và mô phỏng.
+export function seededRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ================= RULE ENGINE =================
+export const COMBO_NAMES = { single: 'Rác', pair: 'Đôi', triple: 'Sám cô', quad: 'Tứ quý', straight: 'Sảnh' };
+
+export const ERRORS = {
+  NOT_IN_HAND: 'Bài không có trên tay',
+  INVALID_COMBO: 'Không phải bộ hợp lệ',
+  MUST_INCLUDE_3S: 'Nước mở ván đầu phải có 3♠',
+  CANNOT_BEAT: 'Không chặn được bài trên bàn',
+  FINISH_WITH_TWO: 'Không được về bằng 2 (thối 2)',
+  NOT_YOUR_TURN: 'Chưa tới lượt bạn',
+  PAUSED: 'Ván đang tạm dừng',
+  MUST_LEAD: 'Bạn đang mở vòng, không được bỏ lượt',
+  NOT_PLAYING: 'Chưa vào ván',
+  SLOT_TAKEN: 'Slot đã có người nhận',
+  SLOT_IN_USE: 'Slot đang online ở máy khác',
+  NOT_READY: 'Cần đủ 4 người online',
+  NOT_SEATED: 'Bạn chưa chọn slot',
+  UNKNOWN: 'Lệnh không rõ',
+};
+
+export const RuleEngine = {
+  classify(input) {
+    const cs = sortCards(input);
+    const n = cs.length;
+    if (!n || new Set(cs).size !== n || cs.some((c) => !(c >= 0 && c < 52))) return null;
+    const r0 = rankOf(cs[0]);
+    const top = cs[n - 1];
+    const suits = cs.map(suitOf);
+    const sameRank = cs.every((c) => rankOf(c) === r0);
+    if (n === 1) return { type: 'single', cards: cs, top, rank: r0, suits };
+    if (sameRank) {
+      if (n === 2) return isRed(cs[0]) === isRed(cs[1]) ? { type: 'pair', cards: cs, top, rank: r0, suits } : null;
+      if (n === 3) return { type: 'triple', cards: cs, top, rank: r0, suits };
+      if (n === 4) return { type: 'quad', cards: cs, top, rank: r0, suits };
+      return null;
+    }
+    if (n >= 3) {
+      const s = suits[0];
+      const sameSuit = suits.every((x) => x === s);
+      const consecutive = cs.every((c, i) => i === 0 || rankOf(c) === rankOf(cs[i - 1]) + 1);
+      if (sameSuit && consecutive && !isTwo(top)) {
+        return { type: 'straight', cards: cs, top, rank: rankOf(top), suit: s, len: n, suits };
+      }
+    }
+    return null;
+  },
+
+  // table: combo đang trên bàn (null = mở vòng). combo: bộ định đánh.
+  canBeat(table, combo) {
+    if (!combo) return false;
+    if (!table) return true;
+    if (table.type === 'single') {
+      if (combo.type === 'single') {
+        if (isTwo(combo.top)) return isTwo(table.top) ? combo.top > table.top : true; // 2 đè mọi rác; 2 lớn đè 2 nhỏ
+        return !isTwo(table.top) && suitOf(combo.top) === suitOf(table.top) && combo.rank > table.rank;
+      }
+      return combo.type === 'quad' && isTwo(table.top); // tứ quý chặt 2 lẻ
+    }
+    if (combo.type !== table.type) return false;
+    switch (table.type) {
+      case 'pair':
+      case 'triple':
+        return combo.suits.join() === table.suits.join() && combo.rank > table.rank;
+      case 'quad':
+        return combo.rank > table.rank;
+      case 'straight':
+        return combo.suit === table.suit && combo.len === table.len && combo.rank > table.rank;
+      default:
+        return false;
+    }
+  },
+
+  // Tứ quý chặt 2 lẻ → trả về lá 2 bị chặt, ngược lại null.
+  chopTarget(table, combo) {
+    return table && combo && table.type === 'single' && isTwo(table.top) && combo.type === 'quad' ? table.top : null;
+  },
+
+  // ctx: { table, mustInclude3S }
+  check(hand, cards, ctx) {
+    const set = new Set(hand);
+    if (!cards.length || new Set(cards).size !== cards.length || cards.some((c) => !set.has(c))) return { ok: false, code: 'NOT_IN_HAND' };
+    const combo = RuleEngine.classify(cards);
+    if (!combo) return { ok: false, code: 'INVALID_COMBO' };
+    if (ctx.mustInclude3S && !combo.cards.includes(THREE_SPADES)) return { ok: false, code: 'MUST_INCLUDE_3S' };
+    if (!RuleEngine.canBeat(ctx.table, combo)) return { ok: false, code: 'CANNOT_BEAT' };
+    if (cards.length === hand.length && combo.cards.some(isTwo)) return { ok: false, code: 'FINISH_WITH_TWO' };
+    return { ok: true, combo };
+  },
+};
+
+export function comboLabel(combo) {
+  if (!combo) return '';
+  return `${COMBO_NAMES[combo.type]} ${combo.cards.map(cardLabel).join(' ')}`;
+}
+
+// ================= SUGGESTION ENGINE =================
+const TYPE_ORDER = { single: 0, pair: 1, triple: 2, straight: 3, quad: 4 };
+
+function combinations(arr, k) {
+  const out = [];
+  const rec = (start, acc) => {
+    if (acc.length === k) return out.push([...acc]);
+    for (let i = start; i < arr.length; i++) {
+      acc.push(arr[i]);
+      rec(i + 1, acc);
+      acc.pop();
+    }
+  };
+  rec(0, []);
+  return out;
+}
+
+export const SuggestionEngine = {
+  // Mọi bộ có thể ghép từ bài trên tay (chưa xét bàn).
+  allCombos(hand) {
+    const cs = sortCards(hand);
+    const out = cs.map((c) => [c]);
+    const byRank = new Map();
+    for (const c of cs) {
+      if (!byRank.has(rankOf(c))) byRank.set(rankOf(c), []);
+      byRank.get(rankOf(c)).push(c);
+    }
+    for (const g of byRank.values()) {
+      for (const p of combinations(g, 2)) if (isRed(p[0]) === isRed(p[1])) out.push(p);
+      if (g.length >= 3) out.push(...combinations(g, 3));
+      if (g.length === 4) out.push([...g]);
+    }
+    for (let s = 0; s < 4; s++) {
+      const ofSuit = cs.filter((c) => suitOf(c) === s && !isTwo(c));
+      // tách thành các chuỗi liên tiếp, lấy mọi đoạn con dài ≥ 3
+      let run = [];
+      const flush = () => {
+        for (let i = 0; i < run.length; i++) for (let j = i + 2; j < run.length; j++) out.push(run.slice(i, j + 1));
+      };
+      for (const c of ofSuit) {
+        if (run.length && rankOf(c) !== rankOf(run[run.length - 1]) + 1) {
+          flush();
+          run = [];
+        }
+        run.push(c);
+      }
+      flush();
+    }
+    return out;
+  },
+
+  // Danh sách nước đi hợp lệ (combo), sắp từ nhỏ tới lớn.
+  getValidMoves(hand, ctx) {
+    const moves = [];
+    for (const cards of SuggestionEngine.allCombos(hand)) {
+      const r = RuleEngine.check(hand, cards, ctx);
+      if (r.ok) moves.push(r.combo);
+    }
+    return moves.sort((a, b) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.cards.length - b.cards.length || a.top - b.top);
+  },
+
+  // Gợi ý chứa toàn bộ lá đang chọn.
+  filterBySelection(moves, selected) {
+    if (!selected.length) return moves;
+    return moves.filter((m) => selected.every((c) => m.cards.includes(c)));
+  },
+
+  findMove(moves, selected) {
+    const key = sortCards(selected).join();
+    return moves.find((m) => m.cards.join() === key) || null;
+  },
+
+  // Fallback khi hết giờ lúc phải mở vòng: nước có lá cao nhất nhỏ nhất, ưu tiên ít lá.
+  smallestMove(moves) {
+    if (!moves.length) return null;
+    return [...moves].sort((a, b) => a.top - b.top || a.cards.length - b.cards.length)[0];
+  },
+};
+
+// ================= SCORING ENGINE =================
+export const MONEY_PER_CARD = 10000;
+
+export const ScoringEngine = {
+  twoValueCards: (c) => (isRed(c) ? 10 : 5),
+  twoValue: (c) => ScoringEngine.twoValueCards(c) * MONEY_PER_CARD,
+  chopPenalty: (twoCard) => ScoringEngine.twoValue(twoCard),
+
+  // hands: [[...]x4], winner: seat, playedAny: [bool x4]
+  settle(hands, winner, playedAny) {
+    const lines = [];
+    let gain = 0;
+    hands.forEach((hand, seat) => {
+      if (seat === winner) return;
+      const cards = hand.length;
+      const cong = !playedAny[seat];
+      const base = cards * MONEY_PER_CARD * (cong ? 2 : 1);
+      const thoi = hand.filter(isTwo).map((card) => ({ card, amount: ScoringEngine.twoValue(card) }));
+      const thoiTotal = thoi.reduce((s, t) => s + t.amount, 0);
+      const total = base + thoiTotal;
+      gain += total;
+      lines.push({ seat, cards, cong, base, thoi, thoiTotal, total, hand: sortCards(hand) });
+    });
+    return { winner, gain, lines };
+  },
+};
+
+export const formatMoney = (v) => {
+  const sign = v < 0 ? '-' : v > 0 ? '+' : '';
+  const k = Math.abs(v) / 1000;
+  return `${sign}${k.toLocaleString('vi-VN')}k`;
+};
+
+// ================= ROOM STATE MACHINE =================
+export const TURN_MS = 20000;
+export const AUTOPASS_MS = 3000;
+export const SEATS = 4;
+
+// Trạng thái: lobby → playing → roundEnd → playing …  (pause là cờ trong playing)
+export class RoomStateMachine {
+  constructor(id, saved) {
+    this.id = id;
+    this.slots = Array.from({ length: SEATS }, (_, i) => ({ name: `Người chơi ${i + 1}`, token: null, online: false }));
+    this.ledger = [0, 0, 0, 0];
+    this.gameNo = 0;
+    this.prevWinner = null;
+    this.phase = 'lobby';
+    this.game = null;
+    this.log = [];
+    this.version = 0;
+    this.lastEvent = null;
+    if (saved) this.restore(saved);
+  }
+
+  // ---------- persistence ----------
+  toJSON() {
+    const { id, slots, ledger, gameNo, prevWinner, phase, game, log, version, lastEvent } = this;
+    return { id, slots, ledger, gameNo, prevWinner, phase, game, log, version, lastEvent };
+  }
+  restore(s) {
+    Object.assign(this, JSON.parse(JSON.stringify(s)));
+    this.slots.forEach((sl) => (sl.online = false));
+    if (this.phase === 'playing' && this.game && !this.game.paused) {
+      // server khởi động lại: mọi người coi như offline → tạm dừng với thời gian còn lại đã lưu
+      this.game.paused = true;
+      this.game.pauseRemain = this.game.pauseRemain || { turn: TURN_MS, auto: this.game.autoPassAt ? AUTOPASS_MS : null };
+    }
+  }
+
+  // ---------- helpers ----------
+  bump(event) {
+    this.version++;
+    if (event) {
+      this.lastEvent = { ...event, v: this.version };
+      this.log.push(this.lastEvent);
+      if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+    }
+  }
+  err(code) {
+    return { ok: false, code, message: ERRORS[code] || code };
+  }
+  name(seat) {
+    return this.slots[seat].name;
+  }
+  offlineSeats() {
+    return this.slots.map((s, i) => (s.online ? -1 : i)).filter((i) => i >= 0);
+  }
+  ctx() {
+    const g = this.game;
+    return { table: g.table ? g.table.combo : null, mustInclude3S: g.mustInclude3S };
+  }
+  movesFor(seat) {
+    return SuggestionEngine.getValidMoves(this.game.hands[seat], this.ctx());
+  }
+
+  // ---------- slots ----------
+  claim(seat, token, { force = false } = {}) {
+    if (!(seat >= 0 && seat < SEATS) || !token) return this.err('SLOT_TAKEN');
+    const sl = this.slots[seat];
+    if (sl.token && sl.token !== token) {
+      if (!force) return { ...this.err('SLOT_TAKEN'), online: sl.online };
+      if (sl.online) return this.err('SLOT_IN_USE');
+    }
+    // một token chỉ giữ một slot
+    this.slots.forEach((s, i) => {
+      if (i !== seat && s.token === token) s.token = null;
+    });
+    sl.token = token;
+    this.bump();
+    return { ok: true, seat };
+  }
+  seatOfToken(token) {
+    return token ? this.slots.findIndex((s) => s.token === token) : -1;
+  }
+  setName(seat, name) {
+    const n = String(name || '').trim().slice(0, 16);
+    if (!n) return this.err('INVALID_COMBO');
+    this.slots[seat].name = n;
+    this.bump();
+    return { ok: true };
+  }
+
+  setOnline(seat, online, now) {
+    const sl = this.slots[seat];
+    if (sl.online === online) return;
+    sl.online = online;
+    const g = this.game;
+    if (this.phase === 'playing' && g) {
+      if (!online && !g.paused) {
+        g.paused = true;
+        g.pauseRemain = {
+          turn: Math.max(0, g.turnExpiresAt - now),
+          auto: g.autoPassAt ? Math.max(0, g.autoPassAt - now) : null,
+        };
+        this.bump({ kind: 'pause', seat, text: `${sl.name} mất kết nối — tạm dừng ván` });
+        return;
+      }
+      if (online && g.paused && this.offlineSeats().length === 0) {
+        g.paused = false;
+        g.turnExpiresAt = now + g.pauseRemain.turn;
+        g.autoPassAt = g.pauseRemain.auto == null ? null : now + g.pauseRemain.auto;
+        g.pauseRemain = null;
+        this.bump({ kind: 'resume', seat, text: `${sl.name} đã vào lại — tiếp tục ván` });
+        return;
+      }
+    }
+    this.bump();
+  }
+
+  // ---------- game flow ----------
+  canStart() {
+    return this.phase !== 'playing' && this.slots.every((s) => s.token && s.online);
+  }
+
+  start(now, rng) {
+    if (this.phase === 'playing') return this.err('NOT_PLAYING');
+    if (!this.canStart()) return this.err('NOT_READY');
+    const deck = shuffle(makeDeck(), rng);
+    const hands = Array.from({ length: SEATS }, (_, i) => sortCards(deck.slice(i * 13, i * 13 + 13)));
+    this.gameNo++;
+    const firstGame = this.prevWinner == null;
+    const opener = firstGame ? hands.findIndex((h) => h.includes(THREE_SPADES)) : this.prevWinner;
+    this.game = {
+      hands,
+      turn: opener,
+      table: null, // { combo, seat }
+      lastSeat: opener,
+      passed: [],
+      openPasses: 0,
+      playedAny: [false, false, false, false],
+      mustInclude3S: firstGame,
+      turnExpiresAt: 0,
+      autoPassAt: null,
+      paused: false,
+      pauseRemain: null,
+      winner: null,
+      settlement: null,
+      chops: [],
+    };
+    this.phase = 'playing';
+    this.bump({ kind: 'start', seat: opener, text: `Ván ${this.gameNo}: ${this.name(opener)} đi trước${firstGame ? ' (có 3♠)' : ''}` });
+    this.startTurn(now);
+    return { ok: true };
+  }
+
+  startTurn(now) {
+    const g = this.game;
+    g.turnExpiresAt = now + TURN_MS;
+    // không có nước hợp lệ (đang theo vòng, hoặc mở vòng nhưng chỉ còn 2 lẻ) → tự bỏ sau 3s
+    g.autoPassAt = this.movesFor(g.turn).length === 0 ? now + AUTOPASS_MS : null;
+  }
+
+  guard(seat) {
+    if (this.phase !== 'playing') return this.err('NOT_PLAYING');
+    if (this.game.paused) return this.err('PAUSED');
+    if (seat !== this.game.turn) return this.err('NOT_YOUR_TURN');
+    return null;
+  }
+
+  play(seat, cards, now, { auto = false } = {}) {
+    const bad = this.guard(seat);
+    if (bad) return bad;
+    const g = this.game;
+    const r = RuleEngine.check(g.hands[seat], cards, this.ctx());
+    if (!r.ok) return this.err(r.code);
+    const combo = r.combo;
+    const chopped = RuleEngine.chopTarget(g.table && g.table.combo, combo);
+    if (chopped != null) {
+      const victim = g.table.seat;
+      const amount = ScoringEngine.chopPenalty(chopped);
+      this.ledger[victim] -= amount;
+      this.ledger[seat] += amount;
+      g.chops.push({ by: seat, victim, card: chopped, amount });
+    }
+    const used = new Set(combo.cards);
+    g.hands[seat] = g.hands[seat].filter((c) => !used.has(c));
+    g.playedAny[seat] = true;
+    g.mustInclude3S = false;
+    g.openPasses = 0;
+    g.table = { combo, seat };
+    g.lastSeat = seat;
+    const text =
+      chopped != null
+        ? `${this.name(seat)} chặt ${cardLabel(chopped)} của ${this.name(g.chops.at(-1).victim)} bằng ${comboLabel(combo)} (${formatMoney(g.chops.at(-1).amount)})`
+        : `${this.name(seat)}${auto ? ' (hết giờ, tự đánh)' : ''}: ${comboLabel(combo)}`;
+    if (g.hands[seat].length === 0) {
+      this.bump({ kind: chopped != null ? 'chop' : 'play', seat, text });
+      return this.finish(seat);
+    }
+    this.advance(now);
+    this.bump({ kind: chopped != null ? 'chop' : 'play', seat, text });
+    return { ok: true };
+  }
+
+  pass(seat, now, { reason = 'manual' } = {}) {
+    const bad = this.guard(seat);
+    if (bad) return bad;
+    const g = this.game;
+    const why = reason === 'timeout' ? ' (hết giờ)' : reason === 'auto' ? ' (không có bài)' : '';
+    if (!g.table) {
+      // mở vòng: chỉ được nhường khi thật sự không có nước hợp lệ (chỉ còn 2 lẻ)
+      if (this.movesFor(seat).length) return this.err('MUST_LEAD');
+      g.openPasses++;
+      this.bump({ kind: 'pass', seat, text: `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
+      if (g.openPasses >= SEATS) return this.finish(null);
+      g.turn = (seat + 1) % SEATS;
+      g.lastSeat = g.turn;
+      this.startTurn(now);
+      return { ok: true };
+    }
+    g.passed.push(seat);
+    this.advance(now);
+    this.bump({ kind: 'pass', seat, text: `${this.name(seat)} bỏ lượt${why}` });
+    return { ok: true };
+  }
+
+  advance(now) {
+    const g = this.game;
+    if (g.passed.length >= SEATS - 1) {
+      // 3 người đã bỏ → xóa bàn, người đánh cuối mở vòng mới
+      g.table = null;
+      g.passed = [];
+      g.turn = g.lastSeat;
+    } else {
+      let next = g.turn;
+      do next = (next + 1) % SEATS;
+      while (g.passed.includes(next));
+      g.turn = next;
+    }
+    this.startTurn(now);
+  }
+
+  finish(winner) {
+    const g = this.game;
+    g.winner = winner;
+    g.autoPassAt = null;
+    if (winner == null) {
+      g.settlement = { winner: null, gain: 0, lines: [] };
+      this.bump({ kind: 'end', text: 'Ván hòa: cả bàn kẹt 2' });
+    } else {
+      const s = ScoringEngine.settle(g.hands, winner, g.playedAny);
+      for (const l of s.lines) {
+        this.ledger[l.seat] -= l.total;
+        this.ledger[winner] += l.total;
+      }
+      g.settlement = s;
+      this.prevWinner = winner;
+      this.bump({ kind: 'end', seat: winner, text: `${this.name(winner)} về Nhất, ăn ${formatMoney(s.gain)}` });
+    }
+    this.phase = 'roundEnd';
+    return { ok: true, finished: true };
+  }
+
+  // Gọi định kỳ (server ~200ms). Trả về true nếu state đổi.
+  tick(now) {
+    if (this.phase !== 'playing') return false;
+    const g = this.game;
+    if (g.paused) return false;
+    if (g.autoPassAt != null && now >= g.autoPassAt) {
+      this.pass(g.turn, now, { reason: 'auto' });
+      return true;
+    }
+    if (now >= g.turnExpiresAt) {
+      if (g.table) {
+        this.pass(g.turn, now, { reason: 'timeout' });
+      } else {
+        const m = SuggestionEngine.smallestMove(this.movesFor(g.turn));
+        if (m) this.play(g.turn, m.cards, now, { auto: true });
+        else this.pass(g.turn, now, { reason: 'auto' });
+      }
+      return true;
+    }
+    return false;
+  }
+
+  resetLedger() {
+    this.ledger = [0, 0, 0, 0];
+    this.bump({ kind: 'info', text: 'Đã reset bảng tiền' });
+  }
+
+  // State gửi cho 1 người: chỉ lộ bài của chính mình (lộ hết khi ván kết thúc).
+  viewFor(seat, now) {
+    const g = this.game;
+    const ended = this.phase === 'roundEnd';
+    return {
+      id: this.id,
+      v: this.version,
+      serverNow: now,
+      me: seat,
+      phase: this.phase,
+      gameNo: this.gameNo,
+      canStart: this.canStart(),
+      slots: this.slots.map((s) => ({ name: s.name, claimed: !!s.token, online: s.online })),
+      ledger: this.ledger,
+      log: this.log.slice(-20),
+      lastEvent: this.lastEvent,
+      game: g && {
+        turn: g.turn,
+        table: g.table,
+        lastSeat: g.lastSeat,
+        passed: g.passed,
+        counts: g.hands.map((h) => h.length),
+        playedAny: g.playedAny,
+        mustInclude3S: g.mustInclude3S,
+        turnExpiresAt: g.turnExpiresAt,
+        autoPassAt: g.autoPassAt,
+        paused: g.paused,
+        pauseRemain: g.pauseRemain,
+        offline: this.offlineSeats(),
+        winner: g.winner,
+        settlement: g.settlement,
+        chops: g.chops,
+        hand: seat >= 0 ? g.hands[seat] : [],
+        hands: ended ? g.hands : null,
+      },
+    };
+  }
+}
