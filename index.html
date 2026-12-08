@@ -182,7 +182,8 @@
 <body>
 <div id="app"></div>
 <script type="module">
-import * as E from './engine.mjs';
+// Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
+import * as E from './engine.mjs?v=20261208c';
 const { SuggestionEngine: SE, cardLabel, RANKS, SUITS, rankOf, suitOf, isRed, formatMoney, COMBO_NAMES, ERRORS } = E;
 
 // ================= TRANSPORT =================
@@ -243,7 +244,7 @@ function WsTransport(onState, onError, onConn) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208c'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -251,7 +252,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn) {
   const uid = (user || (await A.signInAnonymously(auth)).user).uid;
   const db = D.getDatabase(app);
   const roomRef = D.ref(db, `rooms/${ROOM}`);
-  let offset = 0, node = null, loaded = false, onlineUids = new Set();
+  let offset = 0, node = null, loaded = false, onlineUids = new Set(), presenceLoaded = false;
   const serverNow = () => Date.now() + offset;
   const randSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 
@@ -267,10 +268,21 @@ async function FirebaseTransport(cfg, onState, onError, onConn) {
   }, { applyLocally: false });
 
   D.onValue(D.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
-  D.onValue(roomRef, (s) => { node = s.val(); loaded = true; emit(); }, (e) => onError({ message: e.message }));
+  D.onValue(roomRef, (s) => {
+    node = s.val(); loaded = true; emit();
+    if (presenceLoaded && presenceStale()) syncPresence(); // dữ liệu phòng tải xong sau danh sách online → đồng bộ lại
+  }, (e) => onError({ message: e.message }));
 
   // Presence: mỗi kết nối một nút con, server Firebase tự xóa khi rớt (onDisconnect).
   // Máy nào thấy danh sách online đổi cũng cập nhật pause/resume; transaction làm việc này an toàn khi nhiều máy cùng làm.
+  // Trạng thái online lưu trong phòng có khớp với danh sách kết nối thật không
+  const presenceStale = () => {
+    if (!node) return false;
+    try {
+      const sm = core.hydrate(node, ROOM);
+      return sm.slots.some((s) => s.online !== !!(s.token && onlineUids.has(s.token)));
+    } catch { return false; }
+  };
   const syncPresence = () => {
     if (!node) return;
     txn((cur) => core.applyPresenceAll(cur, { room: ROOM, onlineUids: [...onlineUids], now: serverNow() })).catch(() => {});
@@ -278,6 +290,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn) {
   D.onValue(D.ref(db, `presence/${ROOM}`), (s) => {
     const v = s.val() || {};
     onlineUids = new Set(Object.keys(v).filter((u) => v[u] && Object.keys(v[u]).length));
+    presenceLoaded = true;
     syncPresence();
   });
   D.onValue(D.ref(db, '.info/connected'), async (s) => {
@@ -303,6 +316,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn) {
   // Không có server đếm giờ: tới hạn thì máy gọi "tick"; người đang tới lượt gọi trước, máy khác dự phòng trễ hơn.
   // tick chỉ đổi state khi thật sự tới hạn (so theo giờ server), nên gọi trùng cũng vô hại.
   let tickKey = '', tickAt = 0;
+  setInterval(() => { if (presenceLoaded && presenceStale()) syncPresence(); }, 4000); // lưới an toàn
   setInterval(() => {
     if (!node) return;
     const sm = core.hydrate(node, ROOM);
@@ -484,7 +498,7 @@ function slotPicker() {
 // Khối đồng thuận: cả 4 người bấm Sẵn sàng thì mới chia bài.
 function readyBlock() {
   const r = S.ready || []; // r[i] = người i đã đồng ý bắt đầu với đúng nhóm người đang có mặt
-  const present = S.slots.map((s, i) => !!(S.presentMask & (1 << i)));
+  const present = S.slots.map((s, i) => (S.presentMask != null ? !!(S.presentMask & (1 << i)) : s.claimed && s.online));
   const nPresent = present.filter(Boolean).length;
   const n = r.filter(Boolean).length;
   const absent = S.slots.filter((_, i) => !present[i]).map((s) => s.name);
