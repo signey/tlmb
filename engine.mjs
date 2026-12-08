@@ -48,7 +48,7 @@ export const COMBO_NAMES = { single: '', pair: 'Đôi', triple: 'Sám cô', quad
 export const ERRORS = {
   NOT_IN_HAND: 'Bài không có trên tay',
   INVALID_COMBO: 'Không phải bộ hợp lệ',
-  MUST_INCLUDE_3S: 'Nước mở ván đầu phải có 3♠',
+  MUST_INCLUDE_3S: 'Nước đầu tiên phải có lá đi trước (3♠, hoặc lá nhỏ nhất khi 3♠ nằm ở phần bị bỏ)',
   CANNOT_BEAT: 'Không chặn được bài trên bàn',
   FINISH_WITH_TWO: 'Không được về bằng 2 (thối 2)',
   NOT_YOUR_TURN: 'Chưa tới lượt bạn',
@@ -57,7 +57,7 @@ export const ERRORS = {
   NOT_PLAYING: 'Chưa vào ván',
   SLOT_TAKEN: 'Slot đã có người nhận',
   SLOT_IN_USE: 'Slot đang online ở máy khác',
-  NOT_READY: 'Cần đủ 4 người online',
+  NOT_READY: 'Cần ít nhất 2 người online',
   NOT_SEATED: 'Bạn chưa chọn slot',
   NOT_ALL_READY: 'Cần cả 4 người bấm Sẵn sàng',
   UNKNOWN: 'Lệnh không rõ',
@@ -120,13 +120,14 @@ export const RuleEngine = {
     return table && combo && table.type === 'single' && isTwo(table.top) && combo.type === 'quad' ? table.top : null;
   },
 
-  // ctx: { table, mustInclude3S }
+  // ctx: { table, mustInclude: id lá bắt buộc ở nước đầu (null nếu không) }
   check(hand, cards, ctx) {
     const set = new Set(hand);
     if (!cards.length || new Set(cards).size !== cards.length || cards.some((c) => !set.has(c))) return { ok: false, code: 'NOT_IN_HAND' };
     const combo = RuleEngine.classify(cards);
     if (!combo) return { ok: false, code: 'INVALID_COMBO' };
-    if (ctx.mustInclude3S && !combo.cards.includes(THREE_SPADES)) return { ok: false, code: 'MUST_INCLUDE_3S' };
+    const must = ctx.mustInclude != null ? ctx.mustInclude : ctx.mustInclude3S ? THREE_SPADES : null;
+    if (must != null && !combo.cards.includes(must)) return { ok: false, code: 'MUST_INCLUDE_3S' };
     if (!RuleEngine.canBeat(ctx.table, combo)) return { ok: false, code: 'CANNOT_BEAT' };
     if (cards.length === hand.length && combo.cards.some(isTwo)) return { ok: false, code: 'FINISH_WITH_TWO' };
     return { ok: true, combo };
@@ -227,11 +228,11 @@ export const ScoringEngine = {
   chopPenalty: (twoCard) => ScoringEngine.twoValue(twoCard),
 
   // hands: [[...]x4], winner: seat, playedAny: [bool x4]
-  settle(hands, winner, playedAny) {
+  settle(hands, winner, playedAny, active) {
     const lines = [];
     let gain = 0;
     hands.forEach((hand, seat) => {
-      if (seat === winner) return;
+      if (seat === winner || (active && !active[seat])) return;
       const cards = hand.length;
       const cong = !playedAny[seat];
       const base = cards * MONEY_PER_CARD * (cong ? 2 : 1);
@@ -316,11 +317,27 @@ export class RoomStateMachine {
     return this.slots[seat].name;
   }
   offlineSeats() {
-    return this.slots.map((s, i) => (s.online ? -1 : i)).filter((i) => i >= 0);
+    return this.slots.map((s, i) => (s.online || !this.isActive(i) ? -1 : i)).filter((i) => i >= 0);
+  }
+  // Ghế có chơi ván hiện tại không (ván thiếu người: ghế vắng bị bỏ qua)
+  isActive(i) {
+    const g = this.game;
+    return !g || !g.active || !!g.active[i];
+  }
+  activeCount() {
+    return [0, 1, 2, 3].filter((i) => this.isActive(i)).length;
+  }
+  nextActive(from, skip = []) {
+    let n = from;
+    for (let k = 0; k < SEATS; k++) {
+      n = (n + 1) % SEATS;
+      if (this.isActive(n) && !skip.includes(n)) return n;
+    }
+    return from;
   }
   ctx() {
     const g = this.game;
-    return { table: g.table ? g.table.combo : null, mustInclude3S: g.mustInclude3S };
+    return { table: g.table ? g.table.combo : null, mustInclude: g.mustInclude != null ? g.mustInclude : g.mustInclude3S ? THREE_SPADES : null };
   }
   movesFor(seat) {
     return SuggestionEngine.getValidMoves(this.game.hands[seat], this.ctx());
@@ -366,7 +383,7 @@ export class RoomStateMachine {
     sl.online = online;
     if (!online) this.ready[seat] = false;
     const g = this.game;
-    if (this.phase === 'playing' && g) {
+    if (this.phase === 'playing' && g && this.isActive(seat)) {
       if (!online && !g.paused) {
         g.paused = true;
         g.pauseRemain = {
@@ -392,19 +409,32 @@ export class RoomStateMachine {
   allOnline() {
     return this.slots.every((s) => s.token && s.online);
   }
-  canStart() {
-    return this.phase !== 'playing' && this.allOnline() && this.ready.every(Boolean);
+  // Bitmask những người đang có mặt (đã chọn slot + online) — ván tới sẽ gồm đúng những người này.
+  presentMask() {
+    return this.slots.reduce((m, s, i) => (s.token && s.online ? m | (1 << i) : m), 0);
   }
-  // Người đi trước ván tới: người về Nhất ván gần nhất; chưa có ai thắng thì người giữ 3♠.
+  // ready[i] = mask nhóm người mà người i đồng ý chơi cùng ("Bắt đầu không có …").
+  // Có người vào/ra thì mask đổi → mọi người phải xác nhận lại.
+  readyOk() {
+    const m = this.presentMask();
+    return this.slots.map((_, i) => (m & (1 << i)) !== 0 && this.ready[i] === m);
+  }
+  canStart() {
+    const m = this.presentMask();
+    const n = [0, 1, 2, 3].filter((i) => m & (1 << i)).length;
+    return this.phase !== 'playing' && n >= 2 && this.readyOk().filter(Boolean).length === n;
+  }
+  // Người đi trước ván tới: người về Nhất ván gần nhất (nếu có mặt); ngược lại người giữ lá nhỏ nhất.
   nextOpener() {
-    return this.prevWinner;
+    const p = this.prevWinner;
+    return p != null && this.presentMask() & (1 << p) ? p : null;
   }
 
-  // Bấm/bỏ Sẵn sàng. Người thứ 4 bấm → chia bài luôn (rng chỉ dùng lúc đó).
+  // Bấm/bỏ đồng ý bắt đầu. Người cuối cùng bấm → chia bài luôn (rng chỉ dùng lúc đó).
   setReady(seat, on, now, rng) {
     if (!(seat >= 0 && seat < SEATS)) return this.err('NOT_SEATED');
     if (this.phase === 'playing') return this.err('NOT_PLAYING');
-    this.ready[seat] = !!on;
+    this.ready[seat] = on ? this.presentMask() : false;
     this.bump();
     if (this.canStart()) return this.start(now, rng);
     return { ok: true };
@@ -412,15 +442,27 @@ export class RoomStateMachine {
 
   start(now, rng) {
     if (this.phase === 'playing') return this.err('NOT_PLAYING');
-    if (!this.allOnline()) return this.err('NOT_READY');
-    if (!this.ready.every(Boolean)) return this.err('NOT_ALL_READY');
+    const mask = this.presentMask();
+    const active = [0, 1, 2, 3].map((i) => (mask & (1 << i)) !== 0);
+    if (active.filter(Boolean).length < 2) return this.err('NOT_READY');
+    if (!this.canStart()) return this.err('NOT_ALL_READY');
     this.ready = [false, false, false, false];
+    // Luôn chia 4 phần × 13 lá; phần của ghế vắng bị bỏ, không ai thấy.
     const deck = shuffle(makeDeck(), rng);
-    const hands = Array.from({ length: SEATS }, (_, i) => sortCards(deck.slice(i * 13, i * 13 + 13)));
+    const hands = Array.from({ length: SEATS }, (_, i) => (active[i] ? sortCards(deck.slice(i * 13, i * 13 + 13)) : []));
     this.gameNo++;
-    const firstGame = this.prevWinner == null;
-    const opener = firstGame ? hands.findIndex((h) => h.includes(THREE_SPADES)) : this.prevWinner;
+    // Người về Nhất ván trước đi trước nếu có mặt; nếu không: người giữ lá nhỏ nhất
+    // (3♠ → 3♣ → 3♦ → 3♥ → 4♠ …) và nước đầu phải có lá đó.
+    const winnerHere = this.prevWinner != null && active[this.prevWinner];
+    const firstGame = !winnerHere;
+    let opener = this.prevWinner, mustInclude = null;
+    if (firstGame) {
+      mustInclude = Math.min(...hands.flat());
+      opener = hands.findIndex((h) => h.includes(mustInclude));
+    }
     this.game = {
+      active,
+      mustInclude,
       hands,
       turn: opener,
       table: null, // { combo, seat }
@@ -428,7 +470,7 @@ export class RoomStateMachine {
       passed: [],
       openPasses: 0,
       playedAny: [false, false, false, false],
-      mustInclude3S: firstGame,
+      mustInclude3S: false,
       turnExpiresAt: 0,
       autoPassAt: null,
       paused: false,
@@ -444,7 +486,8 @@ export class RoomStateMachine {
       firstGame,
     };
     this.phase = 'playing';
-    this.bump({ kind: 'start', seat: opener, text: `Ván ${this.gameNo}: ${this.name(opener)} đi trước${firstGame ? ' (có 3♠)' : ''}` });
+    const absent = [0, 1, 2, 3].filter((i) => !active[i]).map((i) => this.name(i));
+    this.bump({ kind: 'start', seat: opener, text: `Ván ${this.gameNo}: ${this.name(opener)} đi trước${firstGame ? ` (có ${cardLabel(mustInclude)})` : ''}${absent.length ? ` · không có ${absent.join(', ')}` : ''}` });
     this.startTurn(now);
     return { ok: true };
   }
@@ -502,6 +545,7 @@ export class RoomStateMachine {
     g.hands[seat] = g.hands[seat].filter((c) => !used.has(c));
     g.playedAny[seat] = true;
     g.mustInclude3S = false;
+    g.mustInclude = null;
     g.openPasses = 0;
     g.table = { combo, seat };
     g.lastSeat = seat;
@@ -530,8 +574,8 @@ export class RoomStateMachine {
       if (this.movesFor(seat).length) return this.err('MUST_LEAD');
       g.openPasses++;
       this.bump({ kind: 'pass', seat, round: g.round || 1, text: `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
-      if (g.openPasses >= SEATS) return this.finish(null);
-      g.turn = (seat + 1) % SEATS;
+      if (g.openPasses >= this.activeCount()) return this.finish(null);
+      g.turn = this.nextActive(seat);
       g.lastSeat = g.turn;
       this.startTurn(now);
       return { ok: true };
@@ -545,8 +589,8 @@ export class RoomStateMachine {
 
   advance(now) {
     const g = this.game;
-    if (g.passed.length >= SEATS - 1) {
-      // 3 người đã bỏ → xóa bàn, người đánh cuối mở vòng mới
+    if (g.passed.length >= this.activeCount() - 1) {
+      // mọi người khác đã bỏ → xóa bàn, người đánh cuối mở vòng mới
       g.table = null;
       g.passed = [];
       g.turn = g.lastSeat;
@@ -554,10 +598,7 @@ export class RoomStateMachine {
       g.straightChain = 0;
       g.quadChain = 0;
     } else {
-      let next = g.turn;
-      do next = (next + 1) % SEATS;
-      while (g.passed.includes(next));
-      g.turn = next;
+      g.turn = this.nextActive(g.turn, g.passed);
     }
     this.startTurn(now);
   }
@@ -570,7 +611,7 @@ export class RoomStateMachine {
       g.settlement = { winner: null, gain: 0, lines: [] };
       this.bump({ kind: 'end', text: 'Ván hòa: cả bàn kẹt 2' });
     } else {
-      const s = ScoringEngine.settle(g.hands, winner, g.playedAny);
+      const s = ScoringEngine.settle(g.hands, winner, g.playedAny, g.active);
       for (const l of s.lines) {
         this.ledger[l.seat] -= l.total;
         this.ledger[winner] += l.total;
@@ -582,7 +623,7 @@ export class RoomStateMachine {
     const base = g.ledgerAtStart || this.ledger;
     // chỉ ván gần nhất giữ chi tiết (settlement, chặt); ván cũ chỉ còn tiền mỗi người
     this.history.forEach((h) => { delete h.settlement; delete h.chops; });
-    this.history.push({ no: this.gameNo, winner, opener: g.opener, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops });
+    this.history.push({ no: this.gameNo, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops });
     if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
     this.ready = [false, false, false, false];
     this.phase = 'roundEnd';
@@ -626,7 +667,8 @@ export class RoomStateMachine {
       gameNo: this.gameNo,
       canStart: this.canStart(),
       allOnline: this.allOnline(),
-      ready: this.ready,
+      ready: this.readyOk(),
+      presentMask: this.presentMask(),
       nextOpener: this.phase === 'playing' ? null : this.nextOpener(),
       slots: this.slots.map((s) => ({ name: s.name, claimed: !!s.token, online: s.online })),
       ledger: this.ledger,
@@ -641,7 +683,8 @@ export class RoomStateMachine {
         passed: g.passed,
         counts: g.hands.map((h) => h.length),
         playedAny: g.playedAny,
-        mustInclude3S: g.mustInclude3S,
+        mustInclude: this.ctx().mustInclude,
+        active: [0, 1, 2, 3].map((i) => this.isActive(i)),
         turnExpiresAt: g.turnExpiresAt,
         autoPassAt: g.autoPassAt,
         paused: g.paused,

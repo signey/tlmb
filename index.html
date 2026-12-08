@@ -144,6 +144,9 @@
   .rd.on { background: linear-gradient(160deg, rgba(63,211,138,.25), rgba(63,211,138,.06)); border-color: rgba(63,211,138,.5); }
   .rd.on .ic { color: var(--ok); }
   .rd.me { font-weight: 700; }
+  .rd.off { opacity: .55; }
+  .rd .mini { font-size: 11px; color: var(--muted); font-weight: 400; }
+  .opp.sitout { opacity: .45; }
   .note { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
   .note b { color: var(--ink); }
 
@@ -407,7 +410,7 @@ function showToast(text, err = false) {
 function myMoves() {
   const g = S && S.game;
   if (!g || S.phase !== 'playing' || g.turn !== S.me || g.paused) return [];
-  return SE.getValidMoves(g.hand, { table: g.table && g.table.combo, mustInclude3S: g.mustInclude3S });
+  return SE.getValidMoves(g.hand, { table: g.table && g.table.combo, mustInclude: g.mustInclude, mustInclude3S: g.mustInclude3S });
 }
 const seatName = (i) => (S.slots[i] ? S.slots[i].name : `Người chơi ${i + 1}`);
 
@@ -450,7 +453,7 @@ function simBar() {
   const nets = [0, 1, 2, 3].map((i) => `<button data-act="simnet" data-i="${i}" title="Bật/tắt mạng"><span class="dot ${sm.slots[i].online ? '' : 'off'}"></span>${i + 1}</button>`).join('');
   return `<div class="sim"><b>Mô phỏng</b> Xem: ${seats}
     <label><input type="checkbox" data-act="simfollow" ${sim.follow ? 'checked' : ''}>Theo lượt</label>
-    Mạng: ${nets} ${sm.phase !== 'playing' ? '<button data-act="simready">Cả 4 sẵn sàng</button>' : ''}</div>`;
+    Mạng: ${nets} ${sm.phase !== 'playing' ? '<button data-act="simready">Tất cả sẵn sàng</button>' : ''}</div>`;
 }
 
 function header() {
@@ -480,21 +483,30 @@ function slotPicker() {
 
 // Khối đồng thuận: cả 4 người bấm Sẵn sàng thì mới chia bài.
 function readyBlock() {
-  const r = S.ready || [];
+  const r = S.ready || []; // r[i] = người i đã đồng ý bắt đầu với đúng nhóm người đang có mặt
+  const present = S.slots.map((s, i) => !!(S.presentMask & (1 << i)));
+  const nPresent = present.filter(Boolean).length;
   const n = r.filter(Boolean).length;
+  const absent = S.slots.filter((_, i) => !present[i]).map((s) => s.name);
   const chips = S.slots.map((s, i) => {
-    const off = !(s.claimed && s.online);
-    return `<div class="rd ${r[i] ? 'on' : ''} ${i === S.me ? 'me' : ''}"><span class="ic">${off ? '<span class="dot off"></span>' : r[i] ? '✓' : '…'}</span>${esc(s.name)}</div>`;
+    const ic = !present[i] ? '<span class="dot off"></span>' : r[i] ? '✓' : '…';
+    return `<div class="rd ${r[i] ? 'on' : ''} ${present[i] ? '' : 'off'} ${i === S.me ? 'me' : ''}"><span class="ic">${ic}</span>${esc(s.name)}${present[i] ? '' : '<div class="mini">vắng</div>'}</div>`;
   }).join('');
   const op = S.nextOpener;
-  const opener = op != null ? `<b>${esc(seatName(op))}</b> về Nhất ván trước nên đi trước.` : 'Ván đầu: ai có <b>3♠</b> đi trước.';
+  const opener = op != null
+    ? `<b>${esc(seatName(op))}</b> về Nhất ván trước nên đi trước.`
+    : 'Người giữ <b>3♠</b> đi trước (3♠ nằm ở phần bị bỏ thì tới 3♣, 3♦, 3♥, rồi 4♠…).';
+  const label = absent.length ? `Bắt đầu không có ${absent.join(', ')}` : 'Sẵn sàng';
   const mine = !!r[S.me];
-  const btn = !S.allOnline
-    ? `<button class="btn" style="flex:2" disabled>Chờ đủ 4 người online</button>`
+  const btn = nPresent < 2
+    ? `<button class="btn" style="flex:2" disabled>Cần ít nhất 2 người online</button>`
     : mine
-      ? `<button class="btn ok" data-act="unready" style="flex:2">✓ Đã sẵn sàng (${n}/4)</button>`
-      : `<button class="btn primary" data-act="ready" style="flex:2">Sẵn sàng (${n}/4)</button>`;
-  return { chips: `<div class="ready-list">${chips}</div><p class="note">${opener} Bài được chia khi cả 4 người sẵn sàng.</p>`, btn };
+      ? `<button class="btn ok" data-act="unready" style="flex:2">✓ ${esc(label)} (${n}/${nPresent})</button>`
+      : `<button class="btn primary" data-act="ready" style="flex:2">${esc(label)} (${n}/${nPresent})</button>`;
+  const absentNote = absent.length
+    ? ` Ván này <b>không có ${esc(absent.join(', '))}</b>: vẫn chia 4 phần, phần của người vắng bị bỏ. Nếu có người vào hoặc rời, mọi người phải bấm lại.`
+    : ' Bài được chia khi tất cả sẵn sàng.';
+  return { chips: `<div class="ready-list">${chips}</div><p class="note">${opener}${absentNote}</p>`, btn };
 }
 
 function lobby() {
@@ -514,6 +526,9 @@ function lobby() {
 function oppHtml(seat, pos) {
   const g = S.game;
   const s = S.slots[seat];
+  if (g.active && !g.active[seat]) {
+    return `<div class="opp ${pos} sitout"><div class="nm">${esc(s.name)}</div><div class="cnt">Nghỉ ván này</div></div>`;
+  }
   const passed = g.passed.includes(seat);
   const isTurn = S.phase === 'playing' && g.turn === seat;
   const tag = !s.online ? '<span class="tag warn">Offline</span>' : passed ? '<span class="tag">Bỏ</span>' : '';
@@ -540,12 +555,14 @@ function board() {
       <div class="cards-row">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
       <div class="again">Chạm để xem bài đã đánh</div>`;
   } else {
-    tableHtml = `<div class="empty">${S.phase === 'playing' ? `Vòng mới — <b>${esc(seatName(g.turn))}</b> mở bài${g.mustInclude3S ? ' (phải có 3♠)' : ''}` : ''}</div>`;
+    tableHtml = `<div class="empty">${S.phase === 'playing' ? `Vòng mới — <b>${esc(seatName(g.turn))}</b> mở bài${g.mustInclude != null ? ` (phải có ${cardLabel(g.mustInclude)})` : ''}` : ''}</div>`;
   }
 
   // dòng trạng thái
   let status;
-  if (S.phase !== 'playing') status = `<div class="line"><span>Ván đã kết thúc</span></div>`;
+  const sitout = g.active && !g.active[me];
+  if (sitout && S.phase === 'playing') status = `<div class="line"><span>Bạn nghỉ ván này — chờ ván sau. Đang tới lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span></div><div class="bar"><div data-bar></div></div>`;
+  else if (S.phase !== 'playing') status = `<div class="line"><span>Ván đã kết thúc</span></div>`;
   else if (myTurn) {
     status = `<div class="line"><span><b>Lượt của bạn</b>${g.table ? '' : ' — mở vòng'}</span><span data-sec></span></div><div class="bar"><div data-bar></div></div>`;
     if (g.autoPassAt) status += `<div class="auto" data-auto>${g.table ? 'Không có bài hợp lệ — tự động bỏ lượt sau 3s…' : 'Chỉ còn 2, không được về bằng 2 — tự nhường mở vòng sau 3s…'}</div>`;
@@ -688,7 +705,7 @@ function ledgerModal() {
   const cell = (v) => `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}">${v ? formatMoney(v) : '0'}</span>`;
   const olderHtml = older.length ? `<h3>Các ván trước</h3>
     <table class="money"><tr><th>Ván</th>${S.slots.map((s) => `<th>${esc(s.name)}</th>`).join('')}</tr>
-    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
+    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? '<td class="mini">nghỉ</td>' : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
     </table>` : '';
   const live = S.phase === 'playing' ? `<p class="note">Đang chơi ván ${S.gameNo} — tiền ván này cộng khi kết thúc (riêng tiền chặt đã cộng ngay).</p>` : '';
   return `<div class="ov top" data-act="closeModal"><div class="panel" data-stop>
