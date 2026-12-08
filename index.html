@@ -58,6 +58,8 @@
   .cards-row { display: flex; justify-content: center; flex-wrap: nowrap; }
   .cards-row .card { --cw: 53px; --ch: 74px; font-size: 17px; }
   .cards-row .card + .card { margin-left: -17px; }
+  .cards-row.n6 .card + .card { margin-left: -35px; }
+  .cards-row.n9 .card + .card { margin-left: -41px; }
 
   .card { width: var(--cw); height: var(--ch); border-radius: 7px; background: linear-gradient(170deg,#ffffff 0%, var(--card) 60%, #f1ece0 100%); color: var(--black);
     box-shadow: 0 1px 1px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.28); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
@@ -194,7 +196,7 @@
 <div id="app"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261208e';
+import * as E from './engine.mjs?v=20261208g';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -312,7 +314,7 @@ function WsTransport(onState, onError, onConn) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208e'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208g'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -637,7 +639,7 @@ function board() {
   if (g.table) {
     const nm = COMBO_NAMES[g.table.combo.type];
     tableHtml = `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}${g.straightChain ? ` · chặt chồng ${g.straightChain} cây` : ''}</div>
-      <div class="cards-row">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
+      <div class="cards-row ${g.table.combo.cards.length >= 9 ? 'n9' : g.table.combo.cards.length >= 6 ? 'n6' : ''}">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
       <div class="again">Chạm để xem bài đã đánh</div>`;
   } else {
     tableHtml = `<div class="empty">${S.phase === 'playing' ? `Vòng mới — <b>${esc(seatName(g.turn))}</b> mở bài${g.mustInclude != null ? ` (phải có ${cardLabel(g.mustInclude)})` : ''}` : ''}</div>`;

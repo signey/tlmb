@@ -43,7 +43,7 @@ export function seededRng(seed) {
 }
 
 // ================= RULE ENGINE =================
-export const COMBO_NAMES = { single: '', pair: 'Đôi', triple: 'Sám cô', quad: 'Tứ quý', straight: 'Sảnh' };
+export const COMBO_NAMES = { single: '', pair: 'Đôi', triple: 'Sám cô', quad: 'Tứ quý', straight: 'Sảnh', doubleQuad: '2 tứ quý' };
 
 export const ERRORS = {
   NOT_IN_HAND: 'Bài không có trên tay',
@@ -74,10 +74,18 @@ export const RuleEngine = {
     const sameRank = cs.every((c) => rankOf(c) === r0);
     if (n === 1) return { type: 'single', cards: cs, top, rank: r0, suits };
     if (sameRank) {
-      if (n === 2) return isRed(cs[0]) === isRed(cs[1]) ? { type: 'pair', cards: cs, top, rank: r0, suits } : null;
+      // đôi phải cùng màu; riêng đôi 2 được cọc cạch (khác màu)
+      if (n === 2) return isRed(cs[0]) === isRed(cs[1]) || isTwo(cs[0]) ? { type: 'pair', cards: cs, top, rank: r0, suits } : null;
       if (n === 3) return { type: 'triple', cards: cs, top, rank: r0, suits };
       if (n === 4) return { type: 'quad', cards: cs, top, rank: r0, suits };
       return null;
+    }
+    // 2 tứ quý (8 lá) — chỉ dùng để chặt đôi 2
+    if (n === 8) {
+      const r1 = rankOf(cs[0]), r2 = rankOf(cs[4]);
+      if (r1 !== r2 && cs.slice(0, 4).every((c) => rankOf(c) === r1) && cs.slice(4).every((c) => rankOf(c) === r2)) {
+        return { type: 'doubleQuad', cards: cs, top, rank: r2, suits };
+      }
     }
     if (n >= 3) {
       const s = suits[0];
@@ -93,7 +101,7 @@ export const RuleEngine = {
   // table: combo đang trên bàn (null = mở vòng). combo: bộ định đánh.
   canBeat(table, combo) {
     if (!combo) return false;
-    if (!table) return true;
+    if (!table) return combo.type !== 'doubleQuad'; // 2 tứ quý không dùng để mở vòng
     if (table.type === 'single') {
       if (combo.type === 'single') {
         if (isTwo(combo.top)) return isTwo(table.top) ? combo.top > table.top : true; // 2 đè mọi rác; 2 lớn đè 2 nhỏ
@@ -101,9 +109,17 @@ export const RuleEngine = {
       }
       return combo.type === 'quad' && isTwo(table.top); // tứ quý chặt 2 lẻ
     }
+    if (combo.type === 'doubleQuad') {
+      if (table.type === 'pair' && isTwo(table.top)) return true; // 2 tứ quý chặt đôi 2
+      return table.type === 'doubleQuad' && combo.rank > table.rank;
+    }
     if (combo.type !== table.type) return false;
     switch (table.type) {
       case 'pair':
+        // Đôi 2 (kể cả cọc cạch) chặn được mọi đôi; hai đôi 2 gặp nhau thì đôi có 2♥ thắng.
+        if (isTwo(combo.top)) return isTwo(table.top) ? combo.top > table.top : true;
+        if (isTwo(table.top)) return false;
+        return combo.suits.join() === table.suits.join() && combo.rank > table.rank;
       case 'triple':
         return combo.suits.join() === table.suits.join() && combo.rank > table.rank;
       case 'quad':
@@ -141,7 +157,7 @@ export function comboLabel(combo) {
 }
 
 // ================= SUGGESTION ENGINE =================
-const TYPE_ORDER = { single: 0, pair: 1, triple: 2, straight: 3, quad: 4 };
+const TYPE_ORDER = { single: 0, pair: 1, triple: 2, straight: 3, quad: 4, doubleQuad: 5 };
 
 function combinations(arr, k) {
   const out = [];
@@ -168,10 +184,12 @@ export const SuggestionEngine = {
       byRank.get(rankOf(c)).push(c);
     }
     for (const g of byRank.values()) {
-      for (const p of combinations(g, 2)) if (isRed(p[0]) === isRed(p[1])) out.push(p);
+      for (const p of combinations(g, 2)) if (isRed(p[0]) === isRed(p[1]) || isTwo(p[0])) out.push(p);
       if (g.length >= 3) out.push(...combinations(g, 3));
       if (g.length === 4) out.push([...g]);
     }
+    const quads = [...byRank.values()].filter((g) => g.length === 4);
+    for (let i = 0; i < quads.length; i++) for (let j = i + 1; j < quads.length; j++) out.push(sortCards([...quads[i], ...quads[j]]));
     for (let s = 0; s < 4; s++) {
       const ofSuit = cs.filter((c) => suitOf(c) === s && !isTwo(c));
       // tách thành các chuỗi liên tiếp, lấy mọi đoạn con dài ≥ 3
@@ -522,6 +540,16 @@ export class RoomStateMachine {
       const victim = g.table.seat;
       chop = { kind: 'two', by: seat, victim, card: chopped, amount: ScoringEngine.chopPenalty(chopped), label: cardLabel(chopped) };
       g.quadChain = chop.amount / MONEY_PER_CARD; // 2 đen = 5 cây, 2 đỏ = 10 cây; tứ quý chặt tiếp sẽ gấp đôi
+    } else if (prev && prev.type === 'pair' && isTwo(prev.top) && combo.type === 'doubleQuad') {
+      // 2 tứ quý chặt đôi 2: tiền bằng tổng hai lá 2 (2 đen 5 cây, 2 đỏ 10 cây); chặt tiếp thì gấp đôi
+      const victim = g.table.seat;
+      const amount = prev.cards.reduce((t, c2) => t + ScoringEngine.twoValue(c2), 0);
+      chop = { kind: 'twoPair', by: seat, victim, cards: prev.cards, units: amount / MONEY_PER_CARD, amount, label: `đôi ${prev.cards.map(cardLabel).join(' ')}` };
+      g.quadChain = amount / MONEY_PER_CARD;
+    } else if (prev && prev.type === 'doubleQuad' && combo.type === 'doubleQuad') {
+      g.quadChain = g.quadChain ? g.quadChain * 2 : 8;
+      const victim = g.table.seat;
+      chop = { kind: 'doubleQuad', by: seat, victim, cards: prev.cards, units: g.quadChain, amount: g.quadChain * MONEY_PER_CARD, label: `2 tứ quý ${prev.cards.map(cardLabel).join(' ')}` };
     } else if (prev && prev.type === 'quad' && combo.type === 'quad') {
       // Tứ quý chặt tứ quý: gấp đôi lần chặt trước trong vòng
       // (sau 2 đen: 5 → 10 → 20 …; sau 2 đỏ: 10 → 20 → 40 …; tứ quý mở vòng: 4 → 8 → 16 …)
