@@ -384,25 +384,26 @@ export class RoomStateMachine {
     if (!online) this.ready[seat] = false;
     const g = this.game;
     if (this.phase === 'playing' && g && this.isActive(seat)) {
-      if (!online && !g.paused) {
-        g.paused = true;
-        g.pauseRemain = {
-          turn: Math.max(0, g.turnExpiresAt - now),
-          auto: g.autoPassAt ? Math.max(0, g.autoPassAt - now) : null,
-        };
-        this.bump({ kind: 'pause', seat, text: `${sl.name} mất kết nối — tạm dừng ván` });
-        return;
-      }
-      if (online && g.paused && this.offlineSeats().length === 0) {
-        g.paused = false;
-        g.turnExpiresAt = now + g.pauseRemain.turn;
-        g.autoPassAt = g.pauseRemain.auto == null ? null : now + g.pauseRemain.auto;
-        g.pauseRemain = null;
-        this.bump({ kind: 'resume', seat, text: `${sl.name} đã vào lại — tiếp tục ván` });
-        return;
-      }
+      // Ván đã bắt đầu thì không dừng: người offline tự chịu, hết giờ tính là bỏ lượt.
+      this.resumeIfPaused(now);
+      this.bump(online
+        ? { kind: 'info', seat, text: `${sl.name} đã vào lại` }
+        : { kind: 'info', seat, text: `${sl.name} mất kết nối — vẫn tính giờ, hết giờ sẽ bỏ lượt` });
+      return;
     }
     this.bump();
+  }
+
+  // Ván cũ còn ở trạng thái tạm dừng (luật trước) → chạy tiếp.
+  resumeIfPaused(now) {
+    const g = this.game;
+    if (!g || !g.paused) return false;
+    const pr = g.pauseRemain || { turn: TURN_MS, auto: null };
+    g.paused = false;
+    g.turnExpiresAt = now + pr.turn;
+    g.autoPassAt = pr.auto == null ? null : now + pr.auto;
+    g.pauseRemain = null;
+    return true;
   }
 
   // ---------- game flow ----------
@@ -568,12 +569,14 @@ export class RoomStateMachine {
     const bad = this.guard(seat);
     if (bad) return bad;
     const g = this.game;
-    const why = reason === 'timeout' ? ' (hết giờ)' : reason === 'auto' ? ' (không có bài)' : '';
+    const why = reason === 'offline' ? ' (offline, hết giờ)' : reason === 'timeout' ? ' (hết giờ)' : reason === 'auto' ? ' (không có bài)' : '';
     if (!g.table) {
-      // mở vòng: chỉ được nhường khi thật sự không có nước hợp lệ (chỉ còn 2 lẻ)
-      if (this.movesFor(seat).length) return this.err('MUST_LEAD');
+      // mở vòng: chỉ được nhường khi thật sự không có nước hợp lệ (chỉ còn 2 lẻ), hoặc đang offline mà hết giờ
+      if (reason !== 'offline' && this.movesFor(seat).length) return this.err('MUST_LEAD');
       g.openPasses++;
-      this.bump({ kind: 'pass', seat, round: g.round || 1, text: `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
+      g.mustInclude = null; // lá bắt buộc nằm trên tay người nhường → người kế tiếp mở tự do
+      g.mustInclude3S = false;
+      this.bump({ kind: 'pass', seat, round: g.round || 1, text: reason === 'offline' ? `${this.name(seat)} offline, hết giờ — nhường quyền mở vòng` : `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
       if (g.openPasses >= this.activeCount()) return this.finish(null);
       g.turn = this.nextActive(seat);
       g.lastSeat = g.turn;
@@ -634,13 +637,16 @@ export class RoomStateMachine {
   tick(now) {
     if (this.phase !== 'playing') return false;
     const g = this.game;
-    if (g.paused) return false;
+    if (g.paused) { this.resumeIfPaused(now); this.bump(); return true; }
     if (g.autoPassAt != null && now >= g.autoPassAt) {
       this.pass(g.turn, now, { reason: 'auto' });
       return true;
     }
     if (now >= g.turnExpiresAt) {
-      if (g.table) {
+      const offline = !this.slots[g.turn].online;
+      if (offline) {
+        this.pass(g.turn, now, { reason: 'offline' });
+      } else if (g.table) {
         this.pass(g.turn, now, { reason: 'timeout' });
       } else {
         const m = SuggestionEngine.smallestMove(this.movesFor(g.turn));
