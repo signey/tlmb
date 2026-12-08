@@ -121,6 +121,9 @@ export const RuleEngine = {
         if (isTwo(table.top)) return false;
         return combo.suits.join() === table.suits.join() && combo.rank > table.rank;
       case 'triple':
+        // Sám 2 chặn được mọi sám cô (không cần cùng chất). Chỉ có 4 lá 2 nên không thể có hai sám 2.
+        if (isTwo(combo.top)) return !isTwo(table.top);
+        if (isTwo(table.top)) return false;
         return combo.suits.join() === table.suits.join() && combo.rank > table.rank;
       case 'quad':
         return combo.rank > table.rank;
@@ -499,6 +502,7 @@ export class RoomStateMachine {
       chops: [],
       round: 1, // vòng thứ mấy trong ván (tăng khi bàn được dọn)
       quadChain: 0, // số cây của lần chặt gần nhất bằng tứ quý (để gấp đôi)
+      chainIdx: [], // vị trí trong g.chops của các lần chặt thuộc chuỗi chặt đè của vòng này
       straightChain: 0, // số cây cộng dồn khi sảnh bị chặt liên tiếp trong vòng
       ledgerAtStart: [...this.ledger],
       opener,
@@ -565,10 +569,24 @@ export class RoomStateMachine {
       chop = { kind: prev.type, by: seat, victim, cards: prev.cards, units: g.straightChain, amount: g.straightChain * MONEY_PER_CARD,
         label: `${{ triple: 'sám cô', quad: 'tứ quý', straight: 'sảnh' }[prev.type]} ${prev.cards.map(cardLabel).join(' ')}` };
     }
+    let takenUnits = 0;
     if (chop) {
+      // Chặt đè: người chặt sau cùng trong vòng ăn hết tiền của mọi lần chặt trước (số tiền mỗi người mất giữ nguyên).
+      g.chainIdx = g.chainIdx || [];
+      for (const k of g.chainIdx) {
+        const pc = g.chops[k];
+        const to = pc.to != null ? pc.to : pc.by;
+        if (to === seat) continue;
+        this.ledger[to] -= pc.amount;
+        this.ledger[seat] += pc.amount;
+        takenUnits += pc.amount / MONEY_PER_CARD;
+        pc.to = seat;
+      }
+      chop.to = seat;
       this.ledger[chop.victim] -= chop.amount;
       this.ledger[seat] += chop.amount;
       g.chops.push(chop);
+      g.chainIdx.push(g.chops.length - 1);
     }
     const used = new Set(combo.cards);
     g.hands[seat] = g.hands[seat].filter((c) => !used.has(c));
@@ -583,7 +601,8 @@ export class RoomStateMachine {
       : chop.kind === 'two'
         ? `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} (${formatMoney(chop.amount)})`
         : `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} — ${this.name(chop.victim)} mất ${chop.units} cây (${formatMoney(chop.amount).replace('+', '')})`;
-    const ev = { kind: chop ? 'chop' : 'play', seat, text, round, cards: combo.cards, auto: !!auto, amount: chop ? chop.amount : 0, victim: chop ? chop.victim : null };
+    const fullText = takenUnits ? `${text}; ${this.name(seat)} ăn luôn ${takenUnits} cây của các lần chặt trước` : text;
+    const ev = { kind: chop ? 'chop' : 'play', seat, text: fullText, round, cards: combo.cards, auto: !!auto, amount: chop ? chop.amount : 0, victim: chop ? chop.victim : null };
     if (g.hands[seat].length === 0) {
       this.bump(ev);
       return this.finish(seat);
@@ -628,6 +647,7 @@ export class RoomStateMachine {
       g.round = (g.round || 1) + 1;
       g.straightChain = 0;
       g.quadChain = 0;
+      g.chainIdx = [];
     } else {
       g.turn = this.nextActive(g.turn, g.passed);
     }

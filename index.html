@@ -66,7 +66,8 @@
     padding: 5px 0 0 5px; font-weight: 700; font-size: 19px; line-height: 1; position: relative; flex: none; transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; will-change: transform; }
   .card.red { color: var(--red); }
   .card .r { letter-spacing: -1px; }
-  .card .r.ten { letter-spacing: -2px; font-size: .82em; }
+  .card .r { display: inline-block; }
+  .card .r.ten { letter-spacing: -1.5px; transform: scaleX(.78); transform-origin: 0 50%; margin-right: -.25em; } /* cùng chiều cao với lá khác, chỉ ép ngang */
   .card .s { font-size: .95em; margin-top: 2px; }
   .card .p { position: absolute; right: 4px; bottom: 3px; font-size: 1.6em; }
   .hand .card:not(:last-child) .p, .cards-row .card:not(:last-child) .p { display: none; }
@@ -168,6 +169,9 @@
   table.money th { color: var(--muted); font-weight: 600; font-size: 12px; }
   table.money td:first-child, table.money th:first-child { text-align: left; }
   table.money .mini { color: var(--muted); font-size: 12px; }
+  table.money .sl { display: flex; justify-content: space-between; gap: 10px; padding-top: 2px; }
+  table.money .sl span:first-child { flex: 1; }
+  table.money .sl span:last-child { white-space: nowrap; }
   table.money tr.win td.w { color: var(--gold); font-weight: 700; }
   .pos { color: var(--ok); } .neg { color: #ff9393; }
   .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 4px; }
@@ -196,7 +200,7 @@
 <div id="app"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261208g';
+import * as E from './engine.mjs?v=20261208k';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -314,7 +318,7 @@ function WsTransport(onState, onError, onConn) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208g'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208k'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -703,17 +707,36 @@ function pauseOverlay() {
   </div></div>`;
 }
 
-function settlementTable(st, chops) {
-  if (st.winner == null) return `<p>Ván hòa — cả bàn kẹt 2. Không ai mất tiền.</p>`;
-  const rows = st.lines.map((l) => {
-    const parts = [`${l.cards} lá × 10k${l.cong ? ' × 2 (cóng)' : ''} = ${formatMoney(l.base).replace('+', '')}`];
-    l.thoi.forEach((t) => parts.push(`thối ${cardLabel(t.card)} ${formatMoney(t.amount).replace('+', '')}`));
-    return `<tr><td>${esc(seatName(l.seat))}<div class="mini">${parts.join(' · ')}</div><div class="mini">${l.hand.map(cardText).join(' ')}</div></td><td class="neg">${formatMoney(-l.total)}</td></tr>`;
+// Bảng kết thúc ván theo từng người: tiền bài + tiền chặt → tổng biến động của ván.
+function settlementTable(st, chops, active) {
+  const seats = [0, 1, 2, 3].filter((i) => !active || active[i]);
+  const rows = new Map(seats.map((i) => [i, { items: [], net: 0, hand: null }]));
+  const add = (seat, text, amount) => { const r = rows.get(seat); if (!r) return; r.items.push({ text, amount }); r.net += amount; };
+  const m = (v) => formatMoney(v).replace('+', '');
+  if (st.winner != null) {
+    st.lines.forEach((l) => {
+      add(l.seat, `${l.cards} lá × 10k${l.cong ? ' × 2 (cóng)' : ''} → ${esc(seatName(st.winner))}`, -l.base);
+      l.thoi.forEach((t) => add(l.seat, `Thối ${cardLabel(t.card)} → ${esc(seatName(st.winner))}`, -t.amount));
+      rows.get(l.seat) && (rows.get(l.seat).hand = l.hand);
+    });
+    add(st.winner, `Về Nhất, thu tiền bài`, st.gain);
+  }
+  (chops || []).forEach((c) => {
+    const to = c.to != null ? c.to : c.by;
+    const what = esc(c.label || cardLabel(c.card));
+    add(c.victim, `Bị ${esc(seatName(c.by))} chặt ${what}${c.units ? ` (${c.units} cây)` : ''}${to !== c.by ? `, ${esc(seatName(to))} chặt đè ăn` : ''}`, -c.amount);
+    add(to, to === c.by ? `Chặt ${what} của ${esc(seatName(c.victim))}` : `Chặt đè, ăn khoản ${esc(seatName(c.by))} chặt ${esc(seatName(c.victim))}`, c.amount);
+  });
+  const order = [...seats].sort((a, b) => (b === st.winner) - (a === st.winner) || rows.get(b).net - rows.get(a).net);
+  const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted');
+  const body = order.map((i) => {
+    const r = rows.get(i);
+    const items = r.items.map((it) => `<div class="mini sl"><span>${it.text}</span><span class="${cls(it.amount)}">${formatMoney(it.amount)}</span></div>`).join('');
+    const hand = r.hand && r.hand.length ? `<div class="mini">Còn: ${r.hand.map(cardText).join(' ')}</div>` : '';
+    return `<tr><td>${i === st.winner ? '★ ' : ''}<b>${esc(seatName(i))}</b>${items || '<div class="mini">Không phát sinh</div>'}${hand}</td><td class="${cls(r.net)}"><b>${formatMoney(r.net)}</b></td></tr>`;
   }).join('');
-  const ch = (chops || []).length ? `<p style="font-size:13px">Chặt trong ván: ${chops.map((c) => `${esc(seatName(c.by))} chặt ${esc(c.label || cardLabel(c.card))} của ${esc(seatName(c.victim))}${c.units ? ` (${c.units} cây)` : ''} ${formatMoney(c.amount)}`).join('; ')}</p>` : '';
-  return `<p><b style="color:var(--gold)">${esc(seatName(st.winner))}</b> về Nhất.</p>
-    <table class="money"><tr><th>Người thua</th><th>Trả</th></tr>${rows}
-    <tr><td><b>${esc(seatName(st.winner))}</b> nhận</td><td class="pos"><b>${formatMoney(st.gain)}</b></td></tr></table>${ch}`;
+  const head = st.winner != null ? `<p><b style="color:var(--gold)">${esc(seatName(st.winner))}</b> về Nhất.</p>` : `<p>Ván hòa — cả bàn kẹt 2. Không ai trả tiền bài.</p>`;
+  return `${head}<table class="money"><tr><th>Người chơi</th><th>Cả ván</th></tr>${body}</table>`;
 }
 
 function settlement() {
@@ -721,7 +744,7 @@ function settlement() {
   if (!st) return '';
   const rb = readyBlock();
   return `<div class="ov"><div class="panel">
-    <h2>Kết thúc ván ${S.gameNo}</h2>${settlementTable(st, g.chops)}
+    <h2>Kết thúc ván ${S.gameNo}</h2>${settlementTable(st, g.chops, g.active)}
     ${rb.chips}
     <div class="row">
       <button class="btn" data-act="ledger" style="flex:1">Bảng tiền</button>
@@ -786,7 +809,7 @@ function ledgerModal() {
   if (last) {
     const ev = (S.log || []).filter((e) => e.g === last.no);
     latest = `<h3>Ván ${last.no} · gần nhất</h3>
-      ${last.settlement ? settlementTable(last.settlement, last.chops) : ''}
+      ${last.settlement ? settlementTable(last.settlement, last.chops, last.active) : ''}
       <div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>`;
   }
   const older = H.slice(0, -1).reverse();
