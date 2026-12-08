@@ -43,7 +43,7 @@ export function seededRng(seed) {
 }
 
 // ================= RULE ENGINE =================
-export const COMBO_NAMES = { single: 'Rác', pair: 'Đôi', triple: 'Sám cô', quad: 'Tứ quý', straight: 'Sảnh' };
+export const COMBO_NAMES = { single: '', pair: 'Đôi', triple: 'Sám cô', quad: 'Tứ quý', straight: 'Sảnh' };
 
 export const ERRORS = {
   NOT_IN_HAND: 'Bài không có trên tay',
@@ -135,7 +135,8 @@ export const RuleEngine = {
 
 export function comboLabel(combo) {
   if (!combo) return '';
-  return `${COMBO_NAMES[combo.type]} ${combo.cards.map(cardLabel).join(' ')}`;
+  const name = COMBO_NAMES[combo.type];
+  return `${name ? name + ' ' : ''}${combo.cards.map(cardLabel).join(' ')}`;
 }
 
 // ================= SUGGESTION ENGINE =================
@@ -435,6 +436,9 @@ export class RoomStateMachine {
       winner: null,
       settlement: null,
       chops: [],
+      round: 1, // vòng thứ mấy trong ván (tăng khi bàn được dọn)
+      quadChain: 0, // số cây của lần chặt gần nhất bằng tứ quý (để gấp đôi)
+      straightChain: 0, // số cây cộng dồn khi sảnh bị chặt liên tiếp trong vòng
       ledgerAtStart: [...this.ledger],
       opener,
       firstGame,
@@ -466,13 +470,33 @@ export class RoomStateMachine {
     const r = RuleEngine.check(g.hands[seat], cards, this.ctx());
     if (!r.ok) return this.err(r.code);
     const combo = r.combo;
-    const chopped = RuleEngine.chopTarget(g.table && g.table.combo, combo);
+    const round = g.round || 1;
+    const prev = g.table && g.table.combo;
+    let chop = null;
+    const chopped = RuleEngine.chopTarget(prev, combo);
     if (chopped != null) {
       const victim = g.table.seat;
-      const amount = ScoringEngine.chopPenalty(chopped);
-      this.ledger[victim] -= amount;
-      this.ledger[seat] += amount;
-      g.chops.push({ by: seat, victim, card: chopped, amount });
+      chop = { kind: 'two', by: seat, victim, card: chopped, amount: ScoringEngine.chopPenalty(chopped), label: cardLabel(chopped) };
+      g.quadChain = chop.amount / MONEY_PER_CARD; // 2 đen = 5 cây, 2 đỏ = 10 cây; tứ quý chặt tiếp sẽ gấp đôi
+    } else if (prev && prev.type === 'quad' && combo.type === 'quad') {
+      // Tứ quý chặt tứ quý: gấp đôi lần chặt trước trong vòng
+      // (sau 2 đen: 5 → 10 → 20 …; sau 2 đỏ: 10 → 20 → 40 …; tứ quý mở vòng: 4 → 8 → 16 …)
+      g.quadChain = g.quadChain ? g.quadChain * 2 : 4;
+      const victim = g.table.seat;
+      chop = { kind: 'quad', by: seat, victim, cards: prev.cards, units: g.quadChain, amount: g.quadChain * MONEY_PER_CARD,
+        label: `tứ quý ${prev.cards.map(cardLabel).join(' ')}` };
+    } else if (prev && ['straight', 'triple'].includes(prev.type) && combo.type === prev.type) {
+      // Chặt sảnh / sám cô: người bị chặt mất số cây cộng dồn trong vòng
+      // (sám cô, sảnh 3 lá: 3 → 6 → 9 …; sảnh 4 lá: 4 → 8 → 12 …)
+      g.straightChain = (g.straightChain || 0) + prev.cards.length;
+      const victim = g.table.seat;
+      chop = { kind: prev.type, by: seat, victim, cards: prev.cards, units: g.straightChain, amount: g.straightChain * MONEY_PER_CARD,
+        label: `${{ triple: 'sám cô', quad: 'tứ quý', straight: 'sảnh' }[prev.type]} ${prev.cards.map(cardLabel).join(' ')}` };
+    }
+    if (chop) {
+      this.ledger[chop.victim] -= chop.amount;
+      this.ledger[seat] += chop.amount;
+      g.chops.push(chop);
     }
     const used = new Set(combo.cards);
     g.hands[seat] = g.hands[seat].filter((c) => !used.has(c));
@@ -481,16 +505,18 @@ export class RoomStateMachine {
     g.openPasses = 0;
     g.table = { combo, seat };
     g.lastSeat = seat;
-    const text =
-      chopped != null
-        ? `${this.name(seat)} chặt ${cardLabel(chopped)} của ${this.name(g.chops.at(-1).victim)} bằng ${comboLabel(combo)} (${formatMoney(g.chops.at(-1).amount)})`
-        : `${this.name(seat)}${auto ? ' (hết giờ, tự đánh)' : ''}: ${comboLabel(combo)}`;
+    const text = !chop
+      ? `${this.name(seat)}${auto ? ' (hết giờ, tự đánh)' : ''}: ${comboLabel(combo)}`
+      : chop.kind === 'two'
+        ? `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} (${formatMoney(chop.amount)})`
+        : `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} — ${this.name(chop.victim)} mất ${chop.units} cây (${formatMoney(chop.amount).replace('+', '')})`;
+    const ev = { kind: chop ? 'chop' : 'play', seat, text, round, cards: combo.cards, auto: !!auto, amount: chop ? chop.amount : 0, victim: chop ? chop.victim : null };
     if (g.hands[seat].length === 0) {
-      this.bump({ kind: chopped != null ? 'chop' : 'play', seat, text });
+      this.bump(ev);
       return this.finish(seat);
     }
     this.advance(now);
-    this.bump({ kind: chopped != null ? 'chop' : 'play', seat, text });
+    this.bump(ev);
     return { ok: true };
   }
 
@@ -503,7 +529,7 @@ export class RoomStateMachine {
       // mở vòng: chỉ được nhường khi thật sự không có nước hợp lệ (chỉ còn 2 lẻ)
       if (this.movesFor(seat).length) return this.err('MUST_LEAD');
       g.openPasses++;
-      this.bump({ kind: 'pass', seat, text: `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
+      this.bump({ kind: 'pass', seat, round: g.round || 1, text: `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
       if (g.openPasses >= SEATS) return this.finish(null);
       g.turn = (seat + 1) % SEATS;
       g.lastSeat = g.turn;
@@ -511,8 +537,9 @@ export class RoomStateMachine {
       return { ok: true };
     }
     g.passed.push(seat);
+    const round = g.round || 1;
     this.advance(now);
-    this.bump({ kind: 'pass', seat, text: `${this.name(seat)} bỏ lượt${why}` });
+    this.bump({ kind: 'pass', seat, round, text: `${this.name(seat)} bỏ lượt${why}` });
     return { ok: true };
   }
 
@@ -523,6 +550,9 @@ export class RoomStateMachine {
       g.table = null;
       g.passed = [];
       g.turn = g.lastSeat;
+      g.round = (g.round || 1) + 1;
+      g.straightChain = 0;
+      g.quadChain = 0;
     } else {
       let next = g.turn;
       do next = (next + 1) % SEATS;
@@ -620,6 +650,8 @@ export class RoomStateMachine {
         winner: g.winner,
         settlement: g.settlement,
         chops: g.chops,
+        round: g.round || 1,
+        straightChain: (g.table && g.table.combo.type === 'quad' ? g.quadChain : g.straightChain) || 0,
         hand: seat >= 0 ? g.hands[seat] : [],
         hands: ended ? g.hands : null,
       },

@@ -89,6 +89,24 @@
   .hand { display: flex; justify-content: center; padding: 18px 12px 6px; }
   .hand .card + .card { margin-left: calc(min(27px, (100vw - 24px - var(--cw)) / 12) - var(--cw)); }
   .hand .card.sel { transform: translateY(-16px); box-shadow: 0 0 0 2px var(--gold), 0 10px 18px rgba(0,0,0,.4); }
+  .hand { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .hand .card.drag { z-index: 5; transition: none; box-shadow: 0 0 0 2px var(--gold), 0 14px 26px rgba(0,0,0,.5); }
+  .hand .card.ins-before { box-shadow: -4px 0 0 0 var(--gold), 0 3px 8px rgba(0,0,0,.28); }
+  .hand .card.ins-after { box-shadow: 4px 0 0 0 var(--gold), 0 3px 8px rgba(0,0,0,.28); }
+  .hand-tip { text-align: center; font-size: 11px; color: var(--muted); margin-top: -2px; min-height: 14px; }
+  .table.tap { cursor: pointer; }
+  .table .again { font-size: 11px; color: var(--muted); opacity: .8; }
+  .rv-round { border-radius: 14px; background: rgba(0,0,0,.2); border: 1px solid var(--line); padding: 8px 10px; margin-bottom: 8px; }
+  .rv-round.cur { border-color: rgba(245,196,81,.45); }
+  .rv-head { font-size: 12px; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .rv { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed rgba(255,255,255,.06); font-size: 13px; }
+  .rv:last-child { border-bottom: 0; }
+  .rv .nm { width: 44px; flex: none; font-weight: 650; }
+  .rv .pass { color: var(--muted); font-style: italic; }
+  .rv .chopx { color: #ffb4b4; font-size: 12px; }
+  .mini-cards { display: flex; flex-wrap: wrap; gap: 2px; }
+  .mini-cards .card { --cw: 26px; --ch: 34px; font-size: 11px; padding: 2px 0 0 3px; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .mini-cards .card .p { display: none; }
   .hand .card.hint::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px var(--gold); }
 
   .actions { display: grid; grid-template-columns: auto auto 1fr 1.4fr; gap: 8px; padding: 6px 14px calc(12px + env(safe-area-inset-bottom)); }
@@ -341,7 +359,9 @@ let S = null;               // state từ server
 let offset = 0;             // serverNow - Date.now()
 let connected = false;
 let selected = new Set();
-let sortMode = 'rank';
+let sortMode = 'rank';       // 'rank' | 'suit' | 'custom' (kéo thả)
+let handOrder = [];          // thứ tự tự xếp (chỉ lưu trên máy này)
+let drag = null, dragSuppressClick = false, renderPending = false;
 let modal = null;           // 'ledger' | null
 let toast = null, toastTimer = null;
 let lastV = -1, lastTurnMine = false;
@@ -368,7 +388,8 @@ function onState(st) {
     const mine = st.phase === 'playing' && g.turn === st.me;
     if (mine && !lastTurnMine && navigator.vibrate) navigator.vibrate(60);
     lastTurnMine = mine;
-    if (prev && prev.gameNo !== st.gameNo) selected.clear();
+    if (prev && prev.gameNo !== st.gameNo) { selected.clear(); if (sortMode === 'custom') sortMode = 'rank'; handOrder = []; }
+    if (!prev || prev.gameNo !== st.gameNo) loadOrder();
   }
   if (st.lastEvent && st.lastEvent.v > lastV && lastV !== -1 && ['chop', 'pause', 'resume'].includes(st.lastEvent.kind)) showToast(st.lastEvent.text);
   if (st.lastEvent) lastV = st.lastEvent.v; else if (lastV === -1) lastV = 0;
@@ -400,6 +421,14 @@ function cardBtn(c, cls) {
 const cardText = (c) => `<span class="${isRed(c) ? 'red' : ''}">${cardLabel(c)}</span>`;
 
 function render() {
+  if (drag && drag.active) { renderPending = true; return; } // đang kéo bài: vẽ lại sau khi thả
+  const scroller = app.querySelector('.ov.top .panel');
+  const keepScroll = scroller ? { m: modal, y: scroller.scrollTop } : null;
+  renderInner();
+  const sc2 = app.querySelector('.ov.top .panel');
+  if (keepScroll && sc2 && keepScroll.m === modal) sc2.scrollTop = keepScroll.y;
+}
+function renderInner() {
   if (!S) { app.innerHTML = `<div class="ov"><div class="panel"><h2>Đang kết nối…</h2></div></div>`; return; }
   let html = simBar() + header();
   if (S.me < 0) html += slotPicker();
@@ -408,6 +437,7 @@ function render() {
   if (S.me >= 0 && S.phase === 'roundEnd') html += settlement();
   if (S.game && S.phase === 'playing' && S.game.paused) html += pauseOverlay();
   if (modal === 'ledger') html += ledgerModal();
+  if (modal === 'review') html += reviewModal();
   if (toast) html += `<div class="toast ${toast.err ? 'err' : ''}">${esc(toast.text)}</div>`;
   app.innerHTML = html;
   tickTimers();
@@ -430,6 +460,7 @@ function header() {
   return `<header>
     <div class="title">Tiến Lên Miền Bắc${S.gameNo ? ` <small>· Ván ${S.gameNo}</small>` : ''}</div>
     ${conn}
+    ${me >= 0 && S.game ? `<button class="pill" data-act="review">Đã đánh</button>` : ''}
     ${me >= 0 ? `<button class="pill ${bal > 0 ? 'pos' : bal < 0 ? 'neg' : ''}" data-act="ledger">${formatMoney(bal)}</button>` : ''}
   </header>`;
 }
@@ -504,8 +535,10 @@ function board() {
 
   let tableHtml;
   if (g.table) {
-    tableHtml = `<div class="who">${esc(seatName(g.table.seat))} · ${COMBO_NAMES[g.table.combo.type]}</div>
-      <div class="cards-row">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>`;
+    const nm = COMBO_NAMES[g.table.combo.type];
+    tableHtml = `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}${g.straightChain ? ` · chặt chồng ${g.straightChain} cây` : ''}</div>
+      <div class="cards-row">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
+      <div class="again">Chạm để xem bài đã đánh</div>`;
   } else {
     tableHtml = `<div class="empty">${S.phase === 'playing' ? `Vòng mới — <b>${esc(seatName(g.turn))}</b> mở bài${g.mustInclude3S ? ' (phải có 3♠)' : ''}` : ''}</div>`;
   }
@@ -527,24 +560,25 @@ function board() {
     else if (!filtered.length) sugg = `<span class="chip">Không có bộ hợp lệ chứa các lá đã chọn</span>`;
     else sugg = filtered.slice(0, 40).map((m) => {
       const on = exact && exact.cards.join() === m.cards.join();
-      return `<button class="chip ${on ? 'on' : ''}" data-act="pick" data-cards="${m.cards.join(',')}"><span class="k">${COMBO_NAMES[m.type]}</span>${m.cards.map(cardText).join(' ')}</button>`;
+      return `<button class="chip ${on ? 'on' : ''}" data-act="pick" data-cards="${m.cards.join(',')}">${COMBO_NAMES[m.type] ? `<span class="k">${COMBO_NAMES[m.type]}</span>` : ''}${m.cards.map(cardText).join(' ')}</button>`;
     }).join('');
   } else if (S.phase === 'playing') {
     sugg = `<span class="chip" style="opacity:.6">Gợi ý hiện khi tới lượt bạn</span>`;
   }
 
-  const hand = sortMode === 'suit' ? E.sortBySuit(g.hand) : E.sortCards(g.hand);
+  const hand = orderedHand(g.hand);
   const handHtml = hand.map((c) => cardBtn(c, `${selected.has(c) ? 'sel' : ''} ${hintCards.has(c) && !selected.has(c) ? 'hint' : ''}`)).join('');
   const canPass = myTurn && !!g.table && !g.paused;
 
   return `<div class="board">
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}
-      <div class="table">${tableHtml}</div>
+      <div class="table tap" data-act="review">${tableHtml}</div>
       ${oppHtml(right, 'right')}
     </div>
     <div class="status">${status}</div>
     <div class="sugg">${sugg}</div>
     <div class="hand">${handHtml}</div>
+    <div class="hand-tip">${sortMode === 'custom' ? 'Đang xếp tay · kéo ngang để đổi chỗ' : 'Kéo ngang một lá để tự xếp'}</div>
     <div class="actions">
       <button class="btn small" data-act="sort">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
       <button class="btn small" data-act="clear" ${selected.size ? '' : 'disabled'}>Bỏ chọn</button>
@@ -571,7 +605,7 @@ function settlementTable(st, chops) {
     l.thoi.forEach((t) => parts.push(`thối ${cardLabel(t.card)} ${formatMoney(t.amount).replace('+', '')}`));
     return `<tr><td>${esc(seatName(l.seat))}<div class="mini">${parts.join(' · ')}</div><div class="mini">${l.hand.map(cardText).join(' ')}</div></td><td class="neg">${formatMoney(-l.total)}</td></tr>`;
   }).join('');
-  const ch = (chops || []).length ? `<p style="font-size:13px">Chặt trong ván: ${chops.map((c) => `${esc(seatName(c.by))} chặt ${cardLabel(c.card)} của ${esc(seatName(c.victim))} (${formatMoney(c.amount)})`).join('; ')}</p>` : '';
+  const ch = (chops || []).length ? `<p style="font-size:13px">Chặt trong ván: ${chops.map((c) => `${esc(seatName(c.by))} chặt ${esc(c.label || cardLabel(c.card))} của ${esc(seatName(c.victim))}${c.units ? ` (${c.units} cây)` : ''} ${formatMoney(c.amount)}`).join('; ')}</p>` : '';
   return `<p><b style="color:var(--gold)">${esc(seatName(st.winner))}</b> về Nhất.</p>
     <table class="money"><tr><th>Người thua</th><th>Trả</th></tr>${rows}
     <tr><td><b>${esc(seatName(st.winner))}</b> nhận</td><td class="pos"><b>${formatMoney(st.gain)}</b></td></tr></table>${ch}`;
@@ -589,6 +623,50 @@ function settlement() {
       ${rb.btn}
     </div>
     <div style="text-align:center"><button class="btn link" data-act="release">Đổi người trên máy này</button></div>
+  </div></div>`;
+}
+
+function orderedHand(hand) {
+  if (sortMode === 'suit') return E.sortBySuit(hand);
+  if (sortMode !== 'custom') return E.sortCards(hand);
+  const inHand = new Set(hand);
+  const kept = handOrder.filter((c) => inHand.has(c));
+  const keptSet = new Set(kept);
+  return [...kept, ...E.sortCards(hand.filter((c) => !keptSet.has(c)))];
+}
+function saveOrder() {
+  try { const ls = storage(); ls && ls.setItem(`tlmb:${ROOM}:order`, JSON.stringify({ g: S.gameNo, o: handOrder })); } catch {}
+}
+function loadOrder() {
+  try {
+    const ls = storage(); const v = ls && JSON.parse(ls.getItem(`tlmb:${ROOM}:order`) || 'null');
+    if (v && v.g === S.gameNo && Array.isArray(v.o)) { handOrder = v.o; sortMode = 'custom'; }
+  } catch {}
+}
+
+// Xem lại bài đã đánh trong ván, theo từng vòng (vòng mới nhất ở trên).
+function reviewModal() {
+  const g = S.game;
+  const ev = (S.log || []).filter((e) => e.g === S.gameNo && e.round != null);
+  const rounds = new Map();
+  ev.forEach((e) => { if (!rounds.has(e.round)) rounds.set(e.round, []); rounds.get(e.round).push(e); });
+  const cur = g ? g.round : null;
+  const list = [...rounds.keys()].sort((a, b) => b - a).map((r) => {
+    const rows = rounds.get(r).map((e) => {
+      const nm = `<span class="nm">${esc(seatName(e.seat))}</span>`;
+      if (e.kind === 'pass') return `<div class="rv">${nm}<span class="pass">${/kẹt 2/.test(e.text) ? 'kẹt 2, nhường mở vòng' : /hết giờ/.test(e.text) ? 'bỏ lượt (hết giờ)' : /không có bài/.test(e.text) ? 'bỏ lượt (không có bài)' : 'bỏ lượt'}</span></div>`;
+      const cards = (e.cards || []).map((c) => cardHtml(c)).join('');
+      const extra = e.kind === 'chop' ? `<div class="chopx">chặt ${esc(seatName(e.victim))} ${formatMoney(e.amount)}</div>` : e.auto ? '<div class="chopx" style="color:var(--muted)">hết giờ, tự đánh</div>' : '';
+      return `<div class="rv">${nm}<div><div class="mini-cards">${cards}</div>${extra}</div></div>`;
+    }).join('');
+    const live = S.phase === 'playing' && r === cur;
+    return `<div class="rv-round ${live ? 'cur' : ''}"><div class="rv-head"><span>Vòng ${r}</span><span>${live ? 'đang đánh' : ''}</span></div>${rows}</div>`;
+  }).join('');
+  return `<div class="ov top" data-act="closeModal"><div class="panel" data-stop>
+    <h2>Bài đã đánh · Ván ${S.gameNo}</h2>
+    <p>Vòng mới nhất ở trên, trong mỗi vòng xếp theo thứ tự đánh.</p>
+    ${list || '<p>Chưa có nước nào.</p>'}
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="closeModal" style="flex:1">Đóng</button></div>
   </div></div>`;
 }
 
@@ -644,6 +722,7 @@ setInterval(tickTimers, 200);
 // ================= EVENTS =================
 app.addEventListener('click', (e) => {
   const cardEl = e.target.closest('.hand .card');
+  if (cardEl && dragSuppressClick) { dragSuppressClick = false; return; }
   if (cardEl) {
     const c = Number(cardEl.dataset.c);
     selected.has(c) ? selected.delete(c) : selected.add(c);
@@ -667,6 +746,7 @@ app.addEventListener('click', (e) => {
     case 'pick': selected = new Set(el.dataset.cards.split(',').map(Number)); render(); break;
     case 'clear': selected.clear(); render(); break;
     case 'sort': sortMode = sortMode === 'rank' ? 'suit' : 'rank'; render(); break;
+    case 'review': modal = 'review'; render(); break;
     case 'play': {
       const m = SE.findMove(myMoves(), [...selected]);
       if (m) { T.send({ type: 'play', cards: m.cards }); selected.clear(); }
@@ -689,6 +769,48 @@ app.addEventListener('click', (e) => {
     case 'simnet': T.sim.sm.setOnline(i, !T.sim.sm.slots[i].online, Date.now()); T.sim.emit(); break;
   }
 });
+// Kéo ngang một lá để đổi chỗ. Chạm (không kéo) vẫn là chọn/bỏ chọn.
+app.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.hand .card');
+  if (!el || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const cards = [...app.querySelectorAll('.hand .card')];
+  drag = { el, id: Number(el.dataset.c), x0: e.clientX, y0: e.clientY, pid: e.pointerId, active: false,
+    lefts: cards.map((c) => ({ id: Number(c.dataset.c), left: c.getBoundingClientRect().left, el: c })) };
+});
+app.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.active) {
+    if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+    drag.active = true;
+    try { drag.el.setPointerCapture(e.pointerId); } catch {}
+    drag.el.classList.add('drag');
+  }
+  e.preventDefault();
+  const lift = drag.el.classList.contains('sel') ? -16 : -10;
+  drag.el.style.transform = `translate(${dx}px, ${lift}px)`;
+  const others = drag.lefts.filter((o) => o.id !== drag.id);
+  const step = drag.lefts.length > 1 ? (drag.lefts[1].left - drag.lefts[0].left) : 30;
+  let idx = others.filter((o) => o.left + step / 2 < e.clientX).length;
+  drag.idx = idx;
+  others.forEach((o) => o.el.classList.remove('ins-before', 'ins-after'));
+  if (idx < others.length) others[idx].el.classList.add('ins-before');
+  else if (others.length) others[others.length - 1].el.classList.add('ins-after');
+});
+const endDrag = (e) => {
+  if (!drag || (e && e.pointerId !== drag.pid)) return;
+  const d = drag; drag = null;
+  if (d.active) {
+    dragSuppressClick = true; setTimeout(() => { dragSuppressClick = false; }, 350);
+    const order = d.lefts.map((o) => o.id).filter((id) => id !== d.id);
+    if (d.idx != null) order.splice(d.idx, 0, d.id);
+    handOrder = order; sortMode = 'custom'; saveOrder();
+    renderPending = false; render();
+  } else if (renderPending) { renderPending = false; render(); }
+};
+app.addEventListener('pointerup', endDrag);
+app.addEventListener('pointercancel', (e) => { if (drag && drag.active) { drag.idx = null; } endDrag(e); });
+
 app.addEventListener('change', (e) => {
   if (e.target.dataset.act === 'simfollow') { T.sim.follow = e.target.checked; if (T.sim.follow && T.sim.sm.game) T.sim.seat = T.sim.sm.game.turn; T.sim.emit(); }
 });
