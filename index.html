@@ -194,13 +194,128 @@
   .sim button { padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.12); }
   .sim button.on { background: var(--gold); color: #222; }
   .sim label { display: inline-flex; gap: 4px; align-items: center; }
+
+  /* ===== UX v2: thang chữ, vùng chạm, thu gọn chữ giải thích ===== */
+  :root { --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 17px; --fs-xl: 21px; --panel-end: #0e2119; }
+  .pill, [data-sec], [data-auto], .net, .tot .v, .sl span:last-child, .cnt, .badge { font-variant-numeric: tabular-nums; }
+  .ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+  header { min-height: 56px; padding: calc(8px + env(safe-area-inset-top)) 12px 6px; gap: 8px; }
+  .hd-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; font-weight: 750; font-size: var(--fs-lg); white-space: nowrap; overflow: hidden; }
+  .hd-title small { font-weight: 500; font-size: var(--fs-sm); color: var(--muted); }
+  .hd-title .dot { margin: 0; }
+  .ibtn { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--sh-1); color: var(--ink); transition: transform .12s ease; }
+  .ibtn:active { transform: scale(.94); }
+  .ibtn.sm { width: 34px; height: 34px; border-radius: 10px; box-shadow: none; }
+  .pill { height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 12px; font-size: var(--fs-md); font-weight: 700; }
+  .pill.warn { color: #ffb4b4; border-color: rgba(239,90,95,.45); }
+  .pill.money { gap: 6px; padding: 0 12px 0 10px; }
+  .pill.money .ic { opacity: .75; } .pill.money .ic svg { width: 18px; height: 18px; }
+  .ibtn-lg { width: 56px; flex: none; display: grid; place-items: center; padding: 0; }
+  .foot .btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* bàn chơi */
+  .opp .nm { font-size: 14px; }
+  .opp .cnt.low { color: #ff9393; font-weight: 750; }
+  .table .who { font-size: var(--fs-sm); }
+  .table .empty { font-size: var(--fs-md); color: var(--muted); line-height: 1.5; }
+  .table .empty b { color: var(--ink); }
+  .must { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: rgba(245,196,81,.14); border: 1px solid rgba(245,196,81,.35); color: var(--gold); font-size: var(--fs-sm); font-weight: 650; }
+
+  .status { min-height: 50px; padding: 4px 14px 2px; }
+  .status .line { font-size: var(--fs-md); }
+  .status .line [data-sec] { color: var(--muted); font-weight: 650; }
+  .status.mine .line [data-sec] { color: var(--gold); }
+  .status .off { color: #ffb4b4; font-size: var(--fs-sm); margin-left: 4px; }
+  .status .sub { color: var(--muted); font-size: var(--fs-sm); }
+
+  .sugg { min-height: 46px; padding: 6px 14px 4px; align-items: center; }
+  .chip { padding: 7px 12px; font-size: 14px; min-height: 34px; display: inline-flex; align-items: center; gap: 2px; }
+  .chip.x { padding: 7px 10px; color: var(--muted); }
+  .chip.x svg { width: 16px; height: 16px; }
+
+  .hand { padding-top: 22px; }
+  .hand-meta { text-align: center; font-size: var(--fs-sm); color: var(--muted); min-height: 20px; margin-top: 2px; }
+  .hand-meta b { color: var(--ink); font-weight: 700; }
+  .hand-meta.low b { color: #ff9393; }
+
+  .actions { grid-template-columns: 1fr 1fr 1.7fr; gap: 10px; padding-top: 8px; }
+  .actions .btn { min-height: 52px; font-size: var(--fs-md); white-space: nowrap; padding: 0 10px; }
+  .actions .btn.primary { font-size: var(--fs-lg); }
+
+  /* panel & overlay */
+  .panel { padding: 18px; }
+  .panel h2 { font-size: var(--fs-xl); }
+  .panel .subt { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .panel .subt b { color: var(--gold); }
+  .phead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .phead h2 { margin: 0; }
+  .phead.sticky { position: sticky; top: -18px; margin: -18px -18px 8px; padding: 16px 18px 10px; z-index: 3;
+    background: linear-gradient(180deg, #1a3c2f 75%, rgba(26,60,47,0)); }
+  .foot { position: sticky; bottom: -18px; z-index: 3; margin: 14px -18px -18px; padding: 14px 18px calc(18px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(14,33,25,0), var(--panel-end) 28%); display: flex; gap: 10px; }
+  .foot .btn { min-height: 52px; font-size: var(--fs-md); }
+  .cap { font-size: var(--fs-sm); color: var(--muted); text-align: center; margin: 10px 0 0; }
+  .cap b { color: var(--ink); }
+  .lnk { color: var(--gold); font-weight: 600; padding: 4px 2px; }
+
+  /* bottom sheet */
+  .ov.sheet { align-items: flex-end; padding: 0; }
+  .ov.sheet .panel { max-width: 560px; border-radius: 22px 22px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); animation: sheetUp .32s cubic-bezier(.2,.8,.2,1); }
+  @keyframes sheetUp { from { transform: translateY(100%); } }
+  .grab { width: 40px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); margin: -6px auto 12px; }
+  .mi { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 0 4px; font-size: 16px; font-weight: 550; border-bottom: 1px solid var(--line); text-align: left; }
+  .mi:last-of-type { border-bottom: 0; }
+  .mi .ic { color: var(--muted); }
+  .mi .sub { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+  .mi:disabled { opacity: .38; }
+  .rules { margin: 0; padding: 0; list-style: none; }
+  .rules li { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink); line-height: 1.5; }
+  .rules li b { color: var(--gold); font-weight: 650; }
+  .rules li:last-child { border-bottom: 0; }
+
+  /* phòng chờ & đồng thuận */
+  .rd { padding: 10px 4px; font-size: 14px; }
+  .rd .st { display: block; font-size: var(--fs-xs); color: var(--muted); margin-top: 3px; font-weight: 500; }
+  .rd.on .st { color: var(--ok); }
+  .rd.off .st { color: #ff9393; }
+  .btn .badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.14); font-size: var(--fs-sm); font-weight: 700; }
+  .btn.wide { width: 100%; min-height: 54px; font-size: 16px; }
+  .lobby-wrap { padding: 12px 14px 20px; flex: 1; overflow: auto; }
+
+  /* danh sách người chơi (kết thúc ván) */
+  .plist { margin: 8px 0 2px; border-top: 1px solid var(--line); }
+  .pl { border-bottom: 1px solid var(--line); }
+  .pl-sum { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 2px; text-align: left; }
+  .pl-sum .who2 { flex: 1; min-width: 0; }
+  .pl-sum .nm { font-weight: 700; font-size: var(--fs-md); display: block; }
+  .pl-sum .st { display: block; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-sum .net { font-weight: 800; font-size: var(--fs-lg); }
+  .pl-sum .chev { color: var(--muted); transition: transform .2s ease; }
+  .pl-sum .chev svg { width: 16px; height: 16px; }
+  .pl.open .chev { transform: rotate(90deg); }
+  .pl-body { padding: 0 2px 12px; }
+  .pl-body .sl { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-sm); color: var(--muted); padding: 3px 0; }
+  .pl-body .sl span:first-child { flex: 1; }
+  .pl-body .sl span:last-child { white-space: nowrap; }
+  .pl-body .left { font-size: var(--fs-sm); color: var(--muted); padding-top: 4px; }
+  .disc { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 46px; font-size: 14px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+  .disc .chev { transition: transform .2s ease; } .disc .chev svg { width: 16px; height: 16px; }
+  .disc.open .chev { transform: rotate(90deg); }
+  .log { margin-top: 8px; }
+
+  .toast { top: calc(64px + env(safe-area-inset-top)); font-size: 14px; font-weight: 600; max-width: min(92vw, 420px); }
+  /* thanh trên cùng luôn bấm được, kể cả khi bảng kết thúc ván đang mở */
+  header { position: relative; z-index: 12; }
+  .ov:not(.top) { padding-top: calc(64px + env(safe-area-inset-top)); align-items: flex-start; }
+  .ov:not(.top) .panel { max-height: calc(100dvh - 80px - env(safe-area-inset-top)); margin: auto 0; }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261208k';
+import * as E from './engine.mjs?v=20261208m';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -318,7 +433,7 @@ function WsTransport(onState, onError, onConn) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208k'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208m'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -328,7 +443,6 @@ async function FirebaseTransport(cfg, onState, onError, onConn) {
   const roomRef = D.ref(db, `rooms/${ROOM}`);
   let offset = 0, node = null, loaded = false, onlineUids = new Set(), presenceLoaded = false;
   const serverNow = () => Date.now() + offset;
-  const randSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 
   const emit = () => {
     if (!loaded) return;
@@ -378,9 +492,8 @@ async function FirebaseTransport(cfg, onState, onError, onConn) {
 
   const run = (msg, quiet = false) => {
     let result = { ok: true };
-    const seed = randSeed();
     return txn((cur) => {
-      const out = core.applyAction(cur, { room: ROOM, uid, msg, now: serverNow(), seed, online: onlineUids.has(uid) });
+      const out = core.applyAction(cur, { room: ROOM, uid, msg, now: serverNow(), online: onlineUids.has(uid) }); // bài được xào bằng crypto trong room-core
       result = out.result;
       return out;
     }).then(() => { if (!quiet && !result.ok) onError(result); })
@@ -413,7 +526,7 @@ function SimTransport(onState, onError, onConn) {
   const sm = new E.RoomStateMachine('sim');
   for (let i = 0; i < 4; i++) { sm.claim(i, 'sim' + i); sm.setOnline(i, true, Date.now()); }
   const sim = { seat: 0, follow: true, sm };
-  const rng = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  const rng = E.secureRng();
   const emit = () => onState(sm.viewFor(sim.seat, Date.now()));
   sim.emit = emit;
   const run = (seat, msg) => {
@@ -453,7 +566,7 @@ let selected = new Set();
 let sortMode = 'rank';       // 'rank' | 'suit' | 'custom' (kéo thả)
 let handOrder = [];          // thứ tự tự xếp (chỉ lưu trên máy này)
 let drag = null, dragSuppressClick = false, renderPending = false;
-let modal = null;           // 'ledger' | null
+let modal = null;           // 'ledger' | 'review' | 'menu' | 'rules' | null
 let toast = null, toastTimer = null;
 let lastV = -1, lastTurnMine = false;
 
@@ -463,7 +576,7 @@ const now = () => Date.now() + offset;
 app.innerHTML = '<div class="ov"><div class="panel"><h2>Đang kết nối…</h2></div></div>';
 const T = await (SIM ? SimTransport : FB_CONFIG ? FirebaseTransport.bind(null, FB_CONFIG) : WsTransport)(
   (st) => { onState(st); },
-  (e) => showToast(e.message || ERRORS[e.code] || e.code, true),
+  (e) => showToast(e.code === 'MUST_INCLUDE_3S' && S && S.game && S.game.mustInclude != null ? `Nước đầu phải có ${cardLabel(S.game.mustInclude)}` : e.message || ERRORS[e.code] || e.code, true),
   (c) => { connected = c; render(); },
 );
 
@@ -482,7 +595,12 @@ function onState(st) {
     if (prev && prev.gameNo !== st.gameNo) { selected.clear(); if (sortMode === 'custom') sortMode = 'rank'; handOrder = []; }
     if (!prev || prev.gameNo !== st.gameNo) loadOrder();
   }
-  if (st.lastEvent && st.lastEvent.v > lastV && lastV !== -1 && ['chop', 'pause', 'resume'].includes(st.lastEvent.kind)) showToast(st.lastEvent.text);
+  const ev = st.lastEvent;
+  if (ev && ev.v > lastV && lastV !== -1) {
+    const nm = (i) => (st.slots[i] ? st.slots[i].name : '');
+    if (ev.kind === 'chop') showToast(`${nm(ev.seat)} chặt ${nm(ev.victim)} · ${formatMoney(ev.amount).replace('+', '')}${/ăn luôn/.test(ev.text) ? ' · ăn đè' : ''}`);
+    else if (ev.kind === 'info' && st.phase === 'playing' && /mất kết nối|vào lại/.test(ev.text)) showToast(`${nm(ev.seat)} ${/mất kết nối/.test(ev.text) ? 'mất kết nối' : 'đã vào lại'}`);
+  }
   if (st.lastEvent) lastV = st.lastEvent.v; else if (lastV === -1) lastV = 0;
   render();
 }
@@ -532,6 +650,8 @@ function renderInner() {
   if (S.game && S.phase === 'playing' && S.game.paused) html += pauseOverlay();
   if (modal === 'ledger') html += ledgerModal();
   if (modal === 'review') html += reviewModal();
+  if (modal === 'menu') html += menuSheet();
+  if (modal === 'rules') html += rulesSheet();
   if (toast) html += `<div class="toast ${toast.err ? 'err' : ''}">${esc(toast.text)}</div>`;
   app.innerHTML = html;
   tickTimers();
@@ -547,32 +667,58 @@ function simBar() {
     Mạng: ${nets} ${sm.phase !== 'playing' ? '<button data-act="simready">Tất cả sẵn sàng</button>' : ''}</div>`;
 }
 
+// ===== Biểu tượng (SVG nét mảnh, theo màu chữ) =====
+const ICON = {
+  history: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 7.5V12l3 2"/>',
+  more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 7l11-3v3"/><circle cx="16" cy="13.5" r="1.1"/>',
+  share: '<path d="M12 4v11"/><path d="M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
+  book: '<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+};
+const icon = (n) => `<span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg></span>`;
+const money = (v) => (v ? formatMoney(v) : '0');
+const moneyAbs = (v) => formatMoney(Math.abs(v)).replace('+', '');
+const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted');
+// Gợi ý kéo-xếp chỉ hiện tới khi người chơi kéo lần đầu
+const hintSeen = () => { try { return storage() && storage().getItem('tlmb:dragHint') === '1'; } catch { return false; } };
+const markHintSeen = () => { try { storage() && storage().setItem('tlmb:dragHint', '1'); } catch {} };
+let openRows = new Map(); // khóa dòng → mở/đóng (danh sách người chơi, nhật ký)
+
 function header() {
   const me = S.me;
   const bal = me >= 0 ? S.ledger[me] : 0;
-  const conn = SIM ? '' : `<span class="pill"><span class="dot ${connected ? '' : 'off'}"></span>${connected ? 'Online' : 'Mất mạng'}</span>`;
+  const g = S.game;
+  const title = me < 0 ? 'Tiến Lên Miền Bắc'
+    : S.phase === 'lobby' || !g ? 'Phòng chờ'
+    : `Ván ${S.gameNo}${S.phase === 'playing' && g.round ? ` <small>· vòng ${g.round}</small>` : ''}`;
+  const dot = SIM ? '' : `<span class="dot ${connected ? '' : 'off'}"></span>`;
   return `<header>
-    <div class="title">Tiến Lên Miền Bắc${S.gameNo ? ` <small>· Ván ${S.gameNo}</small>` : ''}</div>
-    ${conn}
-    ${me >= 0 && S.game ? `<button class="pill" data-act="review">Đã đánh</button>` : ''}
-    ${me >= 0 ? `<button class="pill ${bal > 0 ? 'pos' : bal < 0 ? 'neg' : ''}" data-act="ledger">${formatMoney(bal)}</button>` : ''}
+    <div class="hd-title">${dot}<span>${title}</span></div>
+    ${!SIM && !connected ? `<span class="pill warn">Mất mạng</span>` : ''}
+    ${me >= 0 && g ? `<button class="ibtn" data-act="review" aria-label="Bài đã đánh">${icon('history')}</button>` : ''}
+    ${me >= 0 ? `<button class="pill money ${tone(bal)}" data-act="ledger" aria-label="Bảng tiền">${icon('wallet')}${money(bal)}</button>` : ''}
+    ${me >= 0 ? `<button class="ibtn" data-act="menu" aria-label="Thêm">${icon('more')}</button>` : ''}
   </header>`;
 }
 
 function slotPicker() {
   const btns = S.slots.map((s, i) => {
-    if (!s.claimed) return `<button class="who-btn free" data-act="claim" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub">Chạm để chọn</div></button>`;
-    if (s.online) return `<button class="who-btn" disabled><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot"></span>Đang ở máy khác</div></button>`;
+    if (!s.claimed) return `<button class="who-btn free" data-act="claim" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub">Còn trống</div></button>`;
+    if (s.online) return `<button class="who-btn" disabled><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot"></span>Đang chơi ở máy khác</div></button>`;
     return `<button class="who-btn" data-act="claimForce" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot off"></span>Offline · nhận lại</div></button>`;
   }).join('');
   return `<div class="ov"><div class="panel">
     <h2>Bạn là ai?</h2>
-    <p>Máy này sẽ nhớ lựa chọn, lần sau mở link là vào thẳng.</p>
-    <div class="who-grid">${btns}</div>
+    <p class="subt">Máy này sẽ nhớ, lần sau mở link là vào thẳng.</p>
+    <div class="who-grid" style="margin-top:14px">${btns}</div>
   </div></div>`;
 }
 
-// Khối đồng thuận: cả 4 người bấm Sẵn sàng thì mới chia bài.
+// Khối đồng thuận: mọi người đang có mặt cùng bấm thì mới chia bài.
 function readyBlock() {
   const r = S.ready || []; // r[i] = người i đã đồng ý bắt đầu với đúng nhóm người đang có mặt
   const present = S.slots.map((s, i) => (S.presentMask != null ? !!(S.presentMask & (1 << i)) : s.claimed && s.online));
@@ -580,37 +726,41 @@ function readyBlock() {
   const n = r.filter(Boolean).length;
   const absent = S.slots.filter((_, i) => !present[i]).map((s) => s.name);
   const chips = S.slots.map((s, i) => {
-    const ic = !present[i] ? '<span class="dot off"></span>' : r[i] ? '✓' : '…';
-    return `<div class="rd ${r[i] ? 'on' : ''} ${present[i] ? '' : 'off'} ${i === S.me ? 'me' : ''}"><span class="ic">${ic}</span>${esc(s.name)}${present[i] ? '' : '<div class="mini">vắng</div>'}</div>`;
+    const st = !present[i] ? 'Vắng' : r[i] ? 'Sẵn sàng' : 'Chưa';
+    return `<div class="rd ${r[i] ? 'on' : ''} ${present[i] ? '' : 'off'} ${i === S.me ? 'me' : ''}">${esc(s.name)}<span class="st">${r[i] ? '✓ ' : ''}${st}</span></div>`;
   }).join('');
   const op = S.nextOpener;
-  const opener = op != null
-    ? `<b>${esc(seatName(op))}</b> về Nhất ván trước nên đi trước.`
-    : 'Người giữ <b>3♠</b> đi trước (3♠ nằm ở phần bị bỏ thì tới 3♣, 3♦, 3♥, rồi 4♠…).';
-  const label = absent.length ? `Bắt đầu không có ${absent.join(', ')}` : 'Sẵn sàng';
+  const opener = op != null ? `<b>${esc(seatName(op))}</b> đi trước` : `Ai có <b>3♠</b> đi trước`;
+  const label = absent.length ? `Bắt đầu, thiếu ${absent.join(', ')}` : 'Sẵn sàng';
+  const badge = `<span class="badge">${n}/${nPresent}</span>`;
   const mine = !!r[S.me];
   const btn = nPresent < 2
-    ? `<button class="btn" style="flex:2" disabled>Cần ít nhất 2 người online</button>`
+    ? `<button class="btn" style="flex:2" disabled>Chờ thêm người</button>`
     : mine
-      ? `<button class="btn ok" data-act="unready" style="flex:2">✓ ${esc(label)} (${n}/${nPresent})</button>`
-      : `<button class="btn primary" data-act="ready" style="flex:2">${esc(label)} (${n}/${nPresent})</button>`;
-  const absentNote = absent.length
-    ? ` Ván này <b>không có ${esc(absent.join(', '))}</b>: vẫn chia 4 phần, phần của người vắng bị bỏ. Nếu có người vào hoặc rời, mọi người phải bấm lại.`
-    : ' Bài được chia khi tất cả sẵn sàng.';
-  return { chips: `<div class="ready-list">${chips}</div><p class="note">${opener}${absentNote}</p>`, btn };
+      ? `<button class="btn ok" data-act="unready" style="flex:2">✓ Đã sẵn sàng${badge}</button>`
+      : `<button class="btn primary" data-act="ready" style="flex:2">${esc(label)}${badge}</button>`;
+  return {
+    chips: `<div class="ready-list">${chips}</div>`,
+    cap: `<p class="cap">${opener} · <button class="lnk" data-act="rules">Luật chơi</button></p>`,
+    btn,
+  };
 }
 
 function lobby() {
   const rb = readyBlock();
-  return `<div style="padding:14px;flex:1;overflow:auto">
+  return `<div class="lobby-wrap">
     <div class="panel" style="animation:none">
-      <h2>Phòng chờ</h2>
-      <p>Bạn là <b style="color:var(--ink)">${esc(S.slots[S.me].name)}</b>.</p>
+      <h2>Chào ${esc(S.slots[S.me].name)}</h2>
+      <p class="subt">Bài được chia khi mọi người có mặt cùng bấm.</p>
       ${rb.chips}
-      <div class="row">${rb.btn}<button class="btn" data-act="ledger" style="flex:1">Bảng tiền</button></div>
-      <div style="text-align:center"><button class="btn link" data-act="release">Không phải ${esc(S.slots[S.me].name)}? Đổi người</button></div>
+      <div class="row">${rb.btn.replace('style="flex:2"', 'style="flex:1;min-height:54px;font-size:16px"')}</div>
+      ${rb.cap}
     </div>
-    <p style="color:var(--muted);font-size:13px;margin-top:16px;text-align:center">Link phòng: <b>${esc(location.origin + location.pathname)}</b></p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" data-act="share" style="flex:1">${'Mời vào phòng'}</button>
+      <button class="btn" data-act="ledger" style="flex:1">Bảng tiền</button>
+    </div>
+    <div style="text-align:center;margin-top:6px"><button class="btn link" data-act="release">Không phải ${esc(S.slots[S.me].name)}? Đổi người</button></div>
   </div>`;
 }
 
@@ -623,9 +773,10 @@ function oppHtml(seat, pos) {
   const passed = g.passed.includes(seat);
   const isTurn = S.phase === 'playing' && g.turn === seat;
   const tag = !s.online ? '<span class="tag warn">Offline</span>' : passed ? '<span class="tag">Bỏ</span>' : '';
+  const n = g.counts[seat];
   return `<div class="opp ${pos} ${isTurn ? 'turn' : ''}">${tag}
     <div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}</div>
-    <div class="cnt"><span class="back"></span>${g.counts[seat]} lá</div>
+    <div class="cnt ${n <= 2 && S.phase === 'playing' ? 'low' : ''}"><span class="back"></span>${n} lá</div>
     ${isTurn ? '<div class="ring" data-ring style="width:100%"></div>' : ''}
   </div>`;
 }
@@ -633,7 +784,8 @@ function oppHtml(seat, pos) {
 function board() {
   const g = S.game, me = S.me;
   const right = (me + 1) % 4, top = (me + 2) % 4, left = (me + 3) % 4;
-  const myTurn = S.phase === 'playing' && g.turn === me;
+  const playing = S.phase === 'playing';
+  const myTurn = playing && g.turn === me;
   const moves = myMoves();
   const filtered = SE.filterBySelection(moves, [...selected]);
   const exact = SE.findMove(moves, [...selected]);
@@ -642,115 +794,122 @@ function board() {
   let tableHtml;
   if (g.table) {
     const nm = COMBO_NAMES[g.table.combo.type];
-    tableHtml = `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}${g.straightChain ? ` · chặt chồng ${g.straightChain} cây` : ''}</div>
-      <div class="cards-row ${g.table.combo.cards.length >= 9 ? 'n9' : g.table.combo.cards.length >= 6 ? 'n6' : ''}">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
-      <div class="again">Chạm để xem bài đã đánh</div>`;
+    const n = g.table.combo.cards.length;
+    tableHtml = `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}</div>
+      <div class="cards-row ${n >= 9 ? 'n9' : n >= 6 ? 'n6' : ''}">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
+      ${g.straightChain ? `<span class="must">Chồng ${g.straightChain} cây</span>` : ''}`;
   } else {
-    tableHtml = `<div class="empty">${S.phase === 'playing' ? `Vòng mới — <b>${esc(seatName(g.turn))}</b> mở bài${g.mustInclude != null ? ` (phải có ${cardLabel(g.mustInclude)})` : ''}` : ''}</div>`;
+    tableHtml = playing
+      ? `<div class="empty"><b>${g.turn === me ? 'Bạn' : esc(seatName(g.turn))}</b> mở vòng${g.mustInclude != null ? `<br><span class="must">Phải có ${cardLabel(g.mustInclude)}</span>` : ''}</div>`
+      : '';
   }
 
-  // dòng trạng thái
-  let status;
+  // dòng trạng thái: một dòng, chi tiết đủ hiểu
+  let status, statusCls = '';
   const sitout = g.active && !g.active[me];
-  if (sitout && S.phase === 'playing') status = `<div class="line"><span>Bạn nghỉ ván này — chờ ván sau. Đang tới lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span></div><div class="bar"><div data-bar></div></div>`;
-  else if (S.phase !== 'playing') status = `<div class="line"><span>Ván đã kết thúc</span></div>`;
+  const bar = `<div class="bar"><div data-bar></div></div>`;
+  if (!playing) status = `<div class="line"><span>Ván đã kết thúc</span></div>`;
+  else if (sitout) status = `<div class="line"><span>Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span></div>${bar}`;
   else if (myTurn) {
-    status = `<div class="line"><span><b>Lượt của bạn</b>${g.table ? '' : ' — mở vòng'}</span><span data-sec></span></div><div class="bar"><div data-bar></div></div>`;
-    if (g.autoPassAt) status += `<div class="auto" data-auto>${g.table ? 'Không có bài hợp lệ — tự động bỏ lượt sau 3s…' : 'Chỉ còn 2, không được về bằng 2 — tự nhường mở vòng sau 3s…'}</div>`;
+    statusCls = 'mine';
+    const why = !g.autoPassAt ? (g.table ? '' : ' · mở vòng')
+      : g.table ? ' <span class="sub">· không có bài chặn, sắp tự bỏ</span>' : ' <span class="sub">· chỉ còn 2, sắp tự nhường</span>';
+    status = `<div class="line"><span><b>Lượt của bạn</b>${why}</span><span data-sec></span></div>${bar}`;
   } else {
     const off = !S.slots[g.turn].online;
-    status = `<div class="line"><span>Chờ <b>${esc(seatName(g.turn))}</b>${off ? ' <span style="color:#ffb4b4">(offline — hết giờ sẽ bỏ lượt)</span>' : '…'}</span><span data-sec></span></div><div class="bar"><div data-bar></div></div>`;
+    status = `<div class="line"><span>Chờ <b>${esc(seatName(g.turn))}</b>${off ? '<span class="off">· offline</span>' : ''}</span><span data-sec></span></div>${bar}`;
   }
 
-  // gợi ý
-  let sugg = '';
-  if (myTurn && !g.paused) {
-    if (!moves.length) sugg = `<span class="chip">Không có nước hợp lệ</span>`;
-    else if (!filtered.length) sugg = `<span class="chip">Không có bộ hợp lệ chứa các lá đã chọn</span>`;
-    else sugg = filtered.slice(0, 40).map((m) => {
+  // gợi ý: chỉ hiện khi tới lượt và có nước đi; có lá đang chọn thì thêm nút bỏ chọn
+  let sugg = selected.size ? `<button class="chip x" data-act="clear" aria-label="Bỏ chọn">${icon('close')}</button>` : '';
+  if (myTurn && !g.paused && moves.length) {
+    if (!filtered.length) sugg += `<span class="chip" style="opacity:.7">Không có bộ nào chứa các lá đã chọn</span>`;
+    else sugg += filtered.slice(0, 40).map((m) => {
       const on = exact && exact.cards.join() === m.cards.join();
       return `<button class="chip ${on ? 'on' : ''}" data-act="pick" data-cards="${m.cards.join(',')}">${COMBO_NAMES[m.type] ? `<span class="k">${COMBO_NAMES[m.type]}</span>` : ''}${m.cards.map(cardText).join(' ')}</button>`;
     }).join('');
-  } else if (S.phase === 'playing') {
-    sugg = `<span class="chip" style="opacity:.6">Gợi ý hiện khi tới lượt bạn</span>`;
   }
 
   const hand = orderedHand(g.hand);
   const handHtml = hand.map((c) => cardBtn(c, `${selected.has(c) ? 'sel' : ''} ${hintCards.has(c) && !selected.has(c) ? 'hint' : ''}`)).join('');
   const canPass = myTurn && !!g.table && !g.paused;
+  const nLeft = g.hand.length;
+  const meta = sitout ? '' : `Bạn còn <b>${nLeft} lá</b>${sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
 
   return `<div class="board">
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}
       <div class="table tap" data-act="review">${tableHtml}</div>
       ${oppHtml(right, 'right')}
     </div>
-    <div class="status">${status}</div>
+    <div class="status ${statusCls}">${status}</div>
     <div class="sugg">${sugg}</div>
     <div class="hand">${handHtml}</div>
-    <div class="hand-tip">${sortMode === 'custom' ? 'Đang xếp tay · kéo ngang để đổi chỗ' : 'Kéo ngang một lá để tự xếp'}</div>
+    <div class="hand-meta ${nLeft <= 2 && playing ? 'low' : ''}">${meta}</div>
     <div class="actions">
-      <button class="btn small" data-act="sort">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
-      <button class="btn small" data-act="clear" ${selected.size ? '' : 'disabled'}>Bỏ chọn</button>
+      <button class="btn" data-act="sort">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
       <button class="btn" data-act="pass" ${canPass ? '' : 'disabled'}>Bỏ lượt</button>
-      <button class="btn primary" data-act="play" ${exact ? '' : 'disabled'}>Đánh${exact ? ` (${exact.cards.length})` : ''}</button>
+      <button class="btn primary" data-act="play" ${exact ? '' : 'disabled'}>Đánh${exact ? ` · ${exact.cards.length} lá` : ''}</button>
     </div>`;
 }
 
 function pauseOverlay() {
-  const names = S.game.offline.map((i) => `<b>${esc(seatName(i))}</b> (slot ${i + 1})`).join(', ');
-  const left = Math.ceil((S.game.pauseRemain ? S.game.pauseRemain.turn : 0) / 1000);
-  return `<div class="ov"><div class="panel" style="text-align:center">
-    <div class="pause-ic">⏸</div>
-    <h2>Tạm dừng ván</h2>
-    <p>${names || 'Một người chơi'} đang mất kết nối. Ván sẽ tiếp tục ngay khi họ vào lại.</p>
-    <p style="font-size:13px">Lượt của ${esc(seatName(S.game.turn))} còn ${left}s.</p>
-  </div></div>`;
+  return `<div class="ov"><div class="panel" style="text-align:center"><h2>Đang nối lại ván…</h2></div></div>`;
 }
 
-// Bảng kết thúc ván theo từng người: tiền bài + tiền chặt → tổng biến động của ván.
-function settlementTable(st, chops, active) {
+// Tiền từng người trong ván: tiền bài + tiền chặt → tổng. Mỗi dòng bấm để xem chi tiết.
+function settlementList(st, chops, active, key) {
   const seats = [0, 1, 2, 3].filter((i) => !active || active[i]);
-  const rows = new Map(seats.map((i) => [i, { items: [], net: 0, hand: null }]));
-  const add = (seat, text, amount) => { const r = rows.get(seat); if (!r) return; r.items.push({ text, amount }); r.net += amount; };
-  const m = (v) => formatMoney(v).replace('+', '');
+  const rows = new Map(seats.map((i) => [i, { items: [], tags: [], net: 0, hand: null }]));
+  const add = (seat, text, amount, tag) => {
+    const r = rows.get(seat); if (!r) return;
+    r.items.push({ text, amount }); r.net += amount;
+    if (tag && !r.tags.includes(tag)) r.tags.push(tag);
+  };
   if (st.winner != null) {
     st.lines.forEach((l) => {
-      add(l.seat, `${l.cards} lá × 10k${l.cong ? ' × 2 (cóng)' : ''} → ${esc(seatName(st.winner))}`, -l.base);
-      l.thoi.forEach((t) => add(l.seat, `Thối ${cardLabel(t.card)} → ${esc(seatName(st.winner))}`, -t.amount));
-      rows.get(l.seat) && (rows.get(l.seat).hand = l.hand);
+      add(l.seat, `${l.cards} lá × 10k${l.cong ? ' × 2 (cóng)' : ''}`, -l.base, `${l.cards} lá${l.cong ? ' cóng' : ''}`);
+      l.thoi.forEach((t) => add(l.seat, `Thối ${cardLabel(t.card)}`, -t.amount, `thối ${cardLabel(t.card)}`));
+      if (rows.get(l.seat)) rows.get(l.seat).hand = l.hand;
     });
-    add(st.winner, `Về Nhất, thu tiền bài`, st.gain);
+    add(st.winner, 'Về Nhất, thu tiền bài', st.gain, 'về Nhất');
   }
   (chops || []).forEach((c) => {
     const to = c.to != null ? c.to : c.by;
     const what = esc(c.label || cardLabel(c.card));
-    add(c.victim, `Bị ${esc(seatName(c.by))} chặt ${what}${c.units ? ` (${c.units} cây)` : ''}${to !== c.by ? `, ${esc(seatName(to))} chặt đè ăn` : ''}`, -c.amount);
-    add(to, to === c.by ? `Chặt ${what} của ${esc(seatName(c.victim))}` : `Chặt đè, ăn khoản ${esc(seatName(c.by))} chặt ${esc(seatName(c.victim))}`, c.amount);
+    add(c.victim, `Bị ${esc(seatName(c.by))} chặt ${what}${c.units ? ` · ${c.units} cây` : ''}${to !== c.by ? ` (→ ${esc(seatName(to))} chặt đè)` : ''}`, -c.amount, 'bị chặt');
+    add(to, to === c.by ? `Chặt ${what} của ${esc(seatName(c.victim))}` : `Chặt đè: ăn khoản ${esc(seatName(c.by))} chặt ${esc(seatName(c.victim))}`, c.amount, to === c.by ? 'chặt' : 'chặt đè');
   });
   const order = [...seats].sort((a, b) => (b === st.winner) - (a === st.winner) || rows.get(b).net - rows.get(a).net);
-  const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted');
-  const body = order.map((i) => {
+  return `<div class="plist">${order.map((i) => {
     const r = rows.get(i);
-    const items = r.items.map((it) => `<div class="mini sl"><span>${it.text}</span><span class="${cls(it.amount)}">${formatMoney(it.amount)}</span></div>`).join('');
-    const hand = r.hand && r.hand.length ? `<div class="mini">Còn: ${r.hand.map(cardText).join(' ')}</div>` : '';
-    return `<tr><td>${i === st.winner ? '★ ' : ''}<b>${esc(seatName(i))}</b>${items || '<div class="mini">Không phát sinh</div>'}${hand}</td><td class="${cls(r.net)}"><b>${formatMoney(r.net)}</b></td></tr>`;
-  }).join('');
-  const head = st.winner != null ? `<p><b style="color:var(--gold)">${esc(seatName(st.winner))}</b> về Nhất.</p>` : `<p>Ván hòa — cả bàn kẹt 2. Không ai trả tiền bài.</p>`;
-  return `${head}<table class="money"><tr><th>Người chơi</th><th>Cả ván</th></tr>${body}</table>`;
+    const k = `${key}:${i}`;
+    const empty = !r.items.length;
+    const open = !empty && (openRows.has(k) ? openRows.get(k) : i === S.me);
+    const items = r.items.map((it) => `<div class="sl"><span>${it.text}</span><span class="${tone(it.amount)}">${formatMoney(it.amount)}</span></div>`).join('');
+    const hand = r.hand && r.hand.length ? `<div class="left">Còn: ${r.hand.map(cardText).join(' ')}</div>` : '';
+    return `<div class="pl ${open ? 'open' : ''}">
+      <button class="pl-sum" ${empty ? 'disabled style="opacity:1"' : `data-act="toggleRow" data-k="${k}" data-open="${open ? 1 : 0}"`}>
+        <span class="who2"><span class="nm">${i === st.winner ? '★ ' : ''}${esc(seatName(i))}${i === S.me ? ' <span class="muted" style="font-weight:500">(bạn)</span>' : ''}</span>
+        <span class="st">${r.tags.join(' · ') || 'Không phát sinh'}</span></span>
+        <span class="net ${tone(r.net)}">${money(r.net)}</span><span class="chev" ${empty ? 'style="visibility:hidden"' : ''}>${icon('chev')}</span>
+      </button>
+      ${open ? `<div class="pl-body">${items || '<div class="sl"><span>Không phát sinh</span></div>'}${hand}</div>` : ''}
+    </div>`;
+  }).join('')}</div>`;
 }
+const resultLine = (st) => (st.winner != null ? `<b>★ ${esc(seatName(st.winner))}</b> về Nhất` : 'Ván hòa · cả bàn kẹt 2, không ai trả tiền bài');
 
 function settlement() {
   const g = S.game, st = g.settlement;
   if (!st) return '';
   const rb = readyBlock();
   return `<div class="ov"><div class="panel">
-    <h2>Kết thúc ván ${S.gameNo}</h2>${settlementTable(st, g.chops, g.active)}
+    <div class="phead"><div><h2>Kết thúc ván ${S.gameNo}</h2><p class="subt">${resultLine(st)}</p></div></div>
+    ${settlementList(st, g.chops, g.active, `s${S.gameNo}`)}
+    <h3>Ván sau</h3>
     ${rb.chips}
-    <div class="row">
-      <button class="btn" data-act="ledger" style="flex:1">Bảng tiền</button>
-      ${rb.btn}
-    </div>
-    <div style="text-align:center"><button class="btn link" data-act="release">Đổi người trên máy này</button></div>
+    ${rb.cap}
+    <div class="foot"><button class="btn ibtn-lg" data-act="ledger" aria-label="Bảng tiền">${icon('wallet')}</button>${rb.btn.replace('style="flex:2"', 'style="flex:1"')}</div>
   </div></div>`;
 }
 
@@ -782,19 +941,17 @@ function reviewModal() {
   const list = [...rounds.keys()].sort((a, b) => b - a).map((r) => {
     const rows = rounds.get(r).map((e) => {
       const nm = `<span class="nm">${esc(seatName(e.seat))}</span>`;
-      if (e.kind === 'pass') return `<div class="rv">${nm}<span class="pass">${/kẹt 2/.test(e.text) ? 'kẹt 2, nhường mở vòng' : /hết giờ/.test(e.text) ? 'bỏ lượt (hết giờ)' : /không có bài/.test(e.text) ? 'bỏ lượt (không có bài)' : 'bỏ lượt'}</span></div>`;
+      if (e.kind === 'pass') return `<div class="rv">${nm}<span class="pass">${/kẹt 2/.test(e.text) ? 'kẹt 2, nhường mở vòng' : /offline/.test(e.text) ? 'offline, bỏ lượt' : /hết giờ/.test(e.text) ? 'bỏ lượt (hết giờ)' : /không có bài/.test(e.text) ? 'bỏ lượt (không có bài)' : 'bỏ lượt'}</span></div>`;
       const cards = (e.cards || []).map((c) => cardHtml(c)).join('');
-      const extra = e.kind === 'chop' ? `<div class="chopx">chặt ${esc(seatName(e.victim))} ${formatMoney(e.amount)}</div>` : e.auto ? '<div class="chopx" style="color:var(--muted)">hết giờ, tự đánh</div>' : '';
+      const extra = e.kind === 'chop' ? `<div class="chopx">chặt ${esc(seatName(e.victim))} · ${moneyAbs(e.amount)}</div>` : e.auto ? '<div class="chopx" style="color:var(--muted)">hết giờ, tự đánh</div>' : '';
       return `<div class="rv">${nm}<div><div class="mini-cards">${cards}</div>${extra}</div></div>`;
     }).join('');
     const live = S.phase === 'playing' && r === cur;
     return `<div class="rv-round ${live ? 'cur' : ''}"><div class="rv-head"><span>Vòng ${r}</span><span>${live ? 'đang đánh' : ''}</span></div>${rows}</div>`;
   }).join('');
   return `<div class="ov top" data-act="closeModal"><div class="panel" data-stop>
-    <h2>Bài đã đánh · Ván ${S.gameNo}</h2>
-    <p>Vòng mới nhất ở trên, trong mỗi vòng xếp theo thứ tự đánh.</p>
+    <div class="phead sticky"><h2>Bài đã đánh</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     ${list || '<p>Chưa có nước nào.</p>'}
-    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="closeModal" style="flex:1">Đóng</button></div>
   </div></div>`;
 }
 
@@ -802,32 +959,60 @@ function ledgerModal() {
   const H = S.history || [];
   const totals = S.slots.map((s, i) => {
     const v = S.ledger[i];
-    return `<div class="tot ${i === S.me ? 'me' : ''}"><div class="n">${esc(s.name)}</div><div class="v ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${formatMoney(v)}</div></div>`;
+    return `<div class="tot ${i === S.me ? 'me' : ''}"><div class="n">${esc(s.name)}</div><div class="v ${tone(v)}">${money(v)}</div></div>`;
   }).join('');
   const last = H[H.length - 1];
-  let latest = '<p>Chưa có ván nào kết thúc.</p>';
+  let latest = '<p class="cap" style="margin:14px 0">Chưa có ván nào kết thúc.</p>';
   if (last) {
     const ev = (S.log || []).filter((e) => e.g === last.no);
-    latest = `<h3>Ván ${last.no} · gần nhất</h3>
-      ${last.settlement ? settlementTable(last.settlement, last.chops, last.active) : ''}
-      <div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>`;
+    const lk = `log${last.no}`, lopen = !!openRows.get(lk);
+    latest = `<h3>Ván ${last.no} · gần nhất</h3>${last.settlement ? `<p class="subt" style="margin:0">${resultLine(last.settlement)}</p>` : ''}
+      ${last.settlement ? settlementList(last.settlement, last.chops, last.active, `L${last.no}`) : ''}
+      <button class="disc ${lopen ? 'open' : ''}" data-act="toggleRow" data-k="${lk}" data-open="${lopen ? 1 : 0}"><span>Nhật ký ván ${last.no} · ${ev.length} nước</span><span class="chev">${icon('chev')}</span></button>
+      ${lopen ? `<div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>` : ''}`;
   }
   const older = H.slice(0, -1).reverse();
-  const cell = (v) => `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}">${v ? formatMoney(v) : '0'}</span>`;
+  const cell = (v) => `<span class="${tone(v)}">${money(v)}</span>`;
   const olderHtml = older.length ? `<h3>Các ván trước</h3>
     <table class="money"><tr><th>Ván</th>${S.slots.map((s) => `<th>${esc(s.name)}</th>`).join('')}</tr>
     ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? '<td class="mini">nghỉ</td>' : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
     </table>` : '';
-  const live = S.phase === 'playing' ? `<p class="note">Đang chơi ván ${S.gameNo} — tiền ván này cộng khi kết thúc (riêng tiền chặt đã cộng ngay).</p>` : '';
+  const live = S.phase === 'playing' ? `<p class="cap" style="text-align:left">Ván ${S.gameNo} đang chơi: tiền chặt đã cộng, tiền bài cộng khi hết ván.</p>` : '';
   return `<div class="ov top" data-act="closeModal"><div class="panel" data-stop>
-    <h2>Bảng tiền</h2>
+    <div class="phead sticky"><h2>Bảng tiền</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     <div class="totals">${totals}</div>
     ${live}${latest}${olderHtml}
-    <div class="row" style="margin-top:14px">
-      <button class="btn" data-act="newSession" ${S.phase === 'playing' ? 'disabled' : ''}>Phiên mới</button>
-      <button class="btn primary" data-act="closeModal" style="flex:1">Đóng</button>
-    </div>
-    <p class="note" style="margin:10px 0 0;text-align:center">Phiên: <b>${esc(ROOM)}</b></p>
+  </div></div>`;
+}
+
+// Menu "⋯": gom các thao tác ít dùng để màn hình chính gọn.
+function menuSheet() {
+  const playing = S.phase === 'playing';
+  return `<div class="ov top sheet" data-act="closeModal"><div class="panel" data-stop>
+    <div class="grab"></div>
+    <button class="mi" data-act="ledger">${icon('wallet')}Bảng tiền<span class="sub">${money(S.me >= 0 ? S.ledger[S.me] : 0)}</span></button>
+    ${S.game ? `<button class="mi" data-act="review">${icon('history')}Bài đã đánh</button>` : ''}
+    <button class="mi" data-act="rules">${icon('book')}Luật chơi</button>
+    <button class="mi" data-act="share">${icon('share')}Mời vào phòng</button>
+    <button class="mi" data-act="release" ${playing ? 'disabled' : ''}>${icon('user')}Đổi người trên máy này${playing ? '<span class="sub">sau ván</span>' : ''}</button>
+    <button class="mi" data-act="newSession" ${playing ? 'disabled' : ''}>${icon('plus')}Phiên mới<span class="sub">${playing ? 'sau ván' : 'bảng tiền riêng'}</span></button>
+    <p class="cap">Phiên: ${esc(ROOM)}</p>
+  </div></div>`;
+}
+
+function rulesSheet() {
+  return `<div class="ov top sheet" data-act="closeModal"><div class="panel" data-stop>
+    <div class="phead sticky"><h2>Luật chơi</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
+    <ul class="rules">
+      <li><b>Đi trước:</b> người về Nhất ván trước. Ván đầu (hoặc người đó vắng): ai có 3♠ — 3♠ nằm ở phần bị bỏ thì 3♣, 3♦, 3♥, 4♠… Nước đầu phải có lá đó.</li>
+      <li><b>Chặn bài:</b> cùng loại, cùng chất, lớn hơn. 2 chặn mọi lá; đôi 2 (cọc cạch được) chặn mọi đôi, hai đôi 2 thì đôi có 2♥ thắng; sám 2 chặn mọi sám.</li>
+      <li><b>Chặt 2:</b> tứ quý chặt 2 lẻ (2 đen 5 cây, 2 đỏ 10 cây); 2 tứ quý chặt đôi 2. Tứ quý chặt đè tứ quý: gấp đôi lần trước.</li>
+      <li><b>Chặt sảnh, sám:</b> người bị chặn mất số cây cộng dồn trong vòng: 3 → 6 → 9… (sảnh 4 lá: 4 → 8 → 12…).</li>
+      <li><b>Chặt đè:</b> người chặt sau cùng trong vòng ăn hết tiền các lần chặt trước.</li>
+      <li><b>Tính tiền:</b> 10k mỗi lá còn lại; chưa đánh lá nào (cóng) ×2; còn 2 thì thối 2 (5 hoặc 10 cây). Không được về bằng 2.</li>
+      <li><b>Thời gian:</b> 20 giây mỗi lượt. Không có bài chặn thì tự bỏ sau 10 giây. Offline vẫn tính giờ, hết giờ là bỏ lượt.</li>
+      <li><b>Thiếu người:</b> vẫn chia 4 phần, phần người vắng bị bỏ. Có người vào hoặc rời thì cả nhóm bấm lại.</li>
+    </ul>
   </div></div>`;
 }
 
@@ -835,17 +1020,22 @@ function ledgerModal() {
 function tickTimers() {
   const g = S && S.game;
   if (!g || S.phase !== 'playing') return;
-  const remain = g.paused ? (g.pauseRemain ? g.pauseRemain.turn : 0) : Math.max(0, g.turnExpiresAt - now());
-  const pct = (remain / E.TURN_MS) * 100;
+  // đang chờ tự bỏ lượt: đồng hồ đếm theo mốc tự bỏ (10s) thay vì cả lượt
+  const auto = g.autoPassAt && !g.paused;
+  const remain = auto ? Math.max(0, g.autoPassAt - now()) : g.paused ? (g.pauseRemain ? g.pauseRemain.turn : 0) : Math.max(0, g.turnExpiresAt - now());
+  const total = auto ? E.AUTOPASS_MS : E.TURN_MS;
+  const pct = Math.min(100, (remain / total) * 100);
   app.querySelectorAll('[data-sec]').forEach((el) => (el.textContent = `${Math.ceil(remain / 1000)}s`));
   app.querySelectorAll('[data-bar]').forEach((el) => { el.style.width = pct + '%'; el.classList.toggle('low', remain < 5000); });
   app.querySelectorAll('[data-ring]').forEach((el) => (el.style.width = pct + '%'));
-  if (g.autoPassAt && !g.paused) {
-    const a = Math.max(0, Math.ceil((g.autoPassAt - now()) / 1000));
-    app.querySelectorAll('[data-auto]').forEach((el) => (el.textContent = el.textContent.replace(/\d+s/, `${a}s`)));
-  }
 }
 setInterval(tickTimers, 200);
+
+function shareRoom() {
+  const url = location.origin + location.pathname + (ROOM !== 'tlmb-fixed-4p' ? `?room=${encodeURIComponent(ROOM)}` : '');
+  if (navigator.share) { navigator.share({ title: 'Tiến Lên Miền Bắc', text: 'Vào chơi Tiến Lên', url }).catch(() => {}); return; }
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => showToast('Đã chép link phòng')).catch(() => prompt('Link phòng', url));
+}
 
 // ================= EVENTS =================
 app.addEventListener('click', (e) => {
@@ -875,6 +1065,10 @@ app.addEventListener('click', (e) => {
     case 'clear': selected.clear(); render(); break;
     case 'sort': sortMode = sortMode === 'rank' ? 'suit' : 'rank'; render(); break;
     case 'review': modal = 'review'; render(); break;
+    case 'menu': modal = 'menu'; render(); break;
+    case 'rules': modal = 'rules'; render(); break;
+    case 'share': shareRoom(); break;
+    case 'toggleRow': openRows.set(el.dataset.k, el.dataset.open !== '1'); render(); break;
     case 'play': {
       const m = SE.findMove(myMoves(), [...selected]);
       if (m) { T.send({ type: 'play', cards: m.cards }); selected.clear(); }
@@ -932,7 +1126,7 @@ const endDrag = (e) => {
     dragSuppressClick = true; setTimeout(() => { dragSuppressClick = false; }, 350);
     const order = d.lefts.map((o) => o.id).filter((id) => id !== d.id);
     if (d.idx != null) order.splice(d.idx, 0, d.id);
-    handOrder = order; sortMode = 'custom'; saveOrder();
+    handOrder = order; sortMode = 'custom'; saveOrder(); markHintSeen();
     renderPending = false; render();
   } else if (renderPending) { renderPending = false; render(); }
 };

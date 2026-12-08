@@ -20,14 +20,36 @@ export function makeDeck() {
   return Array.from({ length: 52 }, (_, i) => i);
 }
 
-// rng: () => số thực [0,1). Fisher–Yates.
+// Fisher–Yates. rng: () => số thực [0,1), hoặc có rng.int(n) → số nguyên đều trong [0, n).
 export function shuffle(deck, rng) {
   const d = [...deck];
   for (let i = d.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
+    const j = rng.int ? rng.int(i + 1) : Math.floor(rng() * (i + 1));
     [d[i], d[j]] = [d[j], d[i]];
   }
   return d;
+}
+
+// Nguồn ngẫu nhiên an toàn của trình duyệt (crypto.getRandomValues), không qua hạt giống:
+// mọi thứ tự trong 52! cách xếp đều có thể xảy ra và đồng xác suất.
+// int(n) dùng phép loại bỏ (rejection sampling) để không lệch xác suất khi 2^32 không chia hết cho n.
+export function secureRng() {
+  const c = globalThis.crypto;
+  if (!c || !c.getRandomValues) throw new Error('Trình duyệt không hỗ trợ crypto.getRandomValues');
+  const buf = new Uint32Array(64);
+  let pos = buf.length;
+  const u32 = () => {
+    if (pos >= buf.length) { c.getRandomValues(buf); pos = 0; }
+    return buf[pos++];
+  };
+  const rng = () => u32() / 4294967296;
+  rng.int = (n) => {
+    const limit = 4294967296 - (4294967296 % n); // bội lớn nhất của n không vượt 2^32
+    let x;
+    do x = u32(); while (x >= limit);
+    return x % n;
+  };
+  return rng;
 }
 
 // rng xác định từ seed (mulberry32) — dùng cho test và mô phỏng.
@@ -48,7 +70,7 @@ export const COMBO_NAMES = { single: '', pair: 'Đôi', triple: 'Sám cô', quad
 export const ERRORS = {
   NOT_IN_HAND: 'Bài không có trên tay',
   INVALID_COMBO: 'Không phải bộ hợp lệ',
-  MUST_INCLUDE_3S: 'Nước đầu tiên phải có lá đi trước (3♠, hoặc lá nhỏ nhất khi 3♠ nằm ở phần bị bỏ)',
+  MUST_INCLUDE_3S: 'Nước đầu phải có lá nhỏ nhất (thường là 3♠)',
   CANNOT_BEAT: 'Không chặn được bài trên bàn',
   FINISH_WITH_TWO: 'Không được về bằng 2 (thối 2)',
   NOT_YOUR_TURN: 'Chưa tới lượt bạn',
@@ -59,7 +81,7 @@ export const ERRORS = {
   SLOT_IN_USE: 'Slot đang online ở máy khác',
   NOT_READY: 'Cần ít nhất 2 người online',
   NOT_SEATED: 'Bạn chưa chọn slot',
-  NOT_ALL_READY: 'Cần cả 4 người bấm Sẵn sàng',
+  NOT_ALL_READY: 'Cần mọi người đang có mặt cùng bấm bắt đầu',
   UNKNOWN: 'Lệnh không rõ',
 };
 
@@ -275,7 +297,7 @@ export const formatMoney = (v) => {
 
 // ================= ROOM STATE MACHINE =================
 export const TURN_MS = 20000;
-export const AUTOPASS_MS = 3000;
+export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
