@@ -8,49 +8,60 @@
 <title>Tiến Lên Miền Bắc</title>
 <style>
   :root {
-    --felt: #145a40; --felt-dark: #0f3d2e; --ink: #f4efe2; --muted: #b9cbbf; --gold: #f2c14e;
-    --red: #c8282d; --black: #1d1d1f; --card: #fffdf7; --danger: #e5484d; --ok: #3ccf7a;
+    --bg0: #06140f; --bg1: #0b2a1f; --felt: #17694a; --felt-dark: #0c3627;
+    --ink: #f5f1e6; --muted: #a9bfb3; --gold: #f5c451; --gold2: #e7a630;
+    --red: #d0303a; --black: #1d1d1f; --card: #fffdf8; --danger: #ef5a5f; --ok: #3fd38a;
+    --glass: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03));
+    --line: rgba(255,255,255,.09);
+    --sh-1: 0 1px 2px rgba(0,0,0,.25), 0 4px 12px rgba(0,0,0,.18);
+    --sh-2: 0 2px 6px rgba(0,0,0,.25), 0 18px 40px rgba(0,0,0,.35);
     --cw: 50px; --ch: 72px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: var(--felt-dark); color: var(--ink);
-    font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Be Vietnam Pro", sans-serif; }
+  html, body { margin: 0; height: 100%; background: var(--bg0); color: var(--ink);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Be Vietnam Pro", sans-serif; -webkit-font-smoothing: antialiased; }
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
   button:disabled { opacity: .4; cursor: default; }
-  #app { height: 100dvh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto;
-    background: radial-gradient(ellipse at 50% 40%, var(--felt) 0%, var(--felt-dark) 75%); }
+  #app { height: 100dvh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; position: relative;
+    background:
+      radial-gradient(120% 70% at 50% 38%, rgba(46,160,110,.35) 0%, rgba(46,160,110,0) 60%),
+      radial-gradient(80% 50% at 100% 0%, rgba(245,196,81,.08), transparent 70%),
+      linear-gradient(180deg, var(--bg1) 0%, var(--felt-dark) 45%, var(--bg0) 100%); }
 
-  header { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
-  header .title { font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pill { padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.25); font-size: 13px; white-space: nowrap; }
-  .pill.pos { color: var(--ok); } .pill.neg { color: #ff8a8a; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 4px; vertical-align: middle; }
-  .dot.off { background: var(--danger); }
+  header { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
+  header .title { font-weight: 700; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .2px; }
+  header .title small { font-weight: 500; color: var(--muted); }
+  .pill { padding: 5px 11px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--sh-1); font-size: 13px; white-space: nowrap; font-weight: 600; }
+  .pill.pos { color: var(--ok); } .pill.neg { color: #ff9393; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px rgba(63,211,138,.7); margin-right: 5px; vertical-align: middle; }
+  .dot.off { background: var(--danger); box-shadow: 0 0 6px rgba(239,90,95,.6); }
 
   /* bàn chơi */
-  .board { flex: 1; align-content: center; display: grid; grid-template-columns: 1fr 1.6fr 1fr; grid-template-rows: auto 1fr; gap: 6px; padding: 4px 8px; min-height: 0; }
-  .opp { border-radius: 12px; padding: 8px; background: rgba(0,0,0,.18); text-align: center; position: relative; align-self: center; border: 2px solid transparent; }
+  .board { flex: 1; align-content: center; display: grid; grid-template-columns: 1fr 1.6fr 1fr; grid-template-rows: auto 1fr; gap: 8px; padding: 4px 10px; min-height: 0; }
+  .opp { border-radius: 14px; padding: 9px 8px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--sh-1);
+    text-align: center; position: relative; align-self: center; transition: box-shadow .2s, border-color .2s; }
   .opp.top { grid-column: 2; grid-row: 1; }
   .opp.left { grid-column: 1; grid-row: 2; }
   .opp.right { grid-column: 3; grid-row: 2; }
-  .opp.turn { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242,193,78,.2); }
-  .opp .nm { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .opp .cnt { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; color: var(--muted); }
-  .back { width: 14px; height: 20px; border-radius: 3px; background: repeating-linear-gradient(45deg,#8b1e2a 0 3px,#a8323f 3px 6px); border: 1px solid #fff6; }
-  .tag { position: absolute; top: -8px; right: -4px; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #000a; color: var(--muted); }
-  .tag.warn { background: var(--danger); color: #fff; }
-  .ring { height: 3px; border-radius: 2px; background: var(--gold); margin-top: 6px; transition: width .2s linear; }
+  .opp.turn { border-color: rgba(245,196,81,.7); box-shadow: 0 0 0 3px rgba(245,196,81,.15), 0 8px 24px rgba(245,196,81,.18); }
+  .opp .nm { font-weight: 650; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opp .cnt { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .back { width: 14px; height: 20px; border-radius: 3px; background: linear-gradient(135deg,#b03a48,#6e1724); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .tag { position: absolute; top: -9px; right: -4px; font-size: 11px; padding: 2px 7px; border-radius: 7px; background: rgba(0,0,0,.65); color: var(--muted); box-shadow: var(--sh-1); }
+  .tag.warn { background: linear-gradient(135deg,#ff7a7e,#d93b41); color: #fff; }
+  .ring { height: 3px; border-radius: 2px; background: linear-gradient(90deg,var(--gold2),var(--gold)); margin-top: 7px; transition: width .2s linear; }
 
-  .table { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; min-height: 120px; }
+  .table { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; text-align: center; min-height: 120px;
+    border-radius: 20px; background: radial-gradient(closest-side, rgba(0,0,0,.18), transparent); }
   .table .who { font-size: 12px; color: var(--muted); }
   .table .empty { color: var(--muted); font-size: 13px; padding: 0 6px; }
   .cards-row { display: flex; justify-content: center; flex-wrap: nowrap; }
   .cards-row .card { --cw: 44px; --ch: 62px; font-size: 14px; }
   .cards-row .card + .card { margin-left: -14px; }
 
-  .card { width: var(--cw); height: var(--ch); border-radius: 6px; background: var(--card); color: var(--black);
-    box-shadow: 0 1px 3px rgba(0,0,0,.45); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
-    padding: 4px 0 0 4px; font-weight: 700; font-size: 16px; line-height: 1; position: relative; flex: none; transition: transform .12s; }
+  .card { width: var(--cw); height: var(--ch); border-radius: 7px; background: linear-gradient(170deg,#ffffff 0%, var(--card) 60%, #f1ece0 100%); color: var(--black);
+    box-shadow: 0 1px 1px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.28); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
+    padding: 4px 0 0 4px; font-weight: 700; font-size: 16px; line-height: 1; position: relative; flex: none; transition: transform .14s ease, box-shadow .14s ease; }
   .card.red { color: var(--red); }
   .card .r { letter-spacing: -1px; }
   .card .s { font-size: .95em; margin-top: 2px; }
@@ -59,55 +70,89 @@
   .card.dim { opacity: .55; }
 
   /* thông tin lượt */
-  .status { padding: 6px 12px; min-height: 52px; }
+  .status { padding: 6px 14px; min-height: 52px; }
   .status .line { display: flex; justify-content: space-between; align-items: center; font-size: 14px; gap: 8px; }
   .status .line b { color: var(--gold); }
-  .bar { height: 6px; background: rgba(0,0,0,.3); border-radius: 3px; overflow: hidden; margin-top: 6px; }
-  .bar > div { height: 100%; background: var(--gold); transition: width .2s linear; }
-  .bar > div.low { background: var(--danger); }
+  .bar { height: 6px; background: rgba(0,0,0,.35); border-radius: 3px; overflow: hidden; margin-top: 7px; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+  .bar > div { height: 100%; background: linear-gradient(90deg,var(--gold2),var(--gold)); border-radius: 3px; transition: width .2s linear; }
+  .bar > div.low { background: linear-gradient(90deg,#d93b41,var(--danger)); }
   .auto { color: #ffd1d1; font-size: 13px; margin-top: 4px; }
 
-  .sugg { display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px 6px; scrollbar-width: none; min-height: 38px; }
+  .sugg { display: flex; gap: 6px; overflow-x: auto; padding: 4px 14px 6px; scrollbar-width: none; min-height: 40px; }
   .sugg::-webkit-scrollbar { display: none; }
-  .chip { flex: none; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.12); font-size: 13px; white-space: nowrap; }
+  .chip { flex: none; padding: 6px 11px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
   .chip .k { color: var(--muted); margin-right: 4px; }
-  .chip.on { background: var(--gold); color: #222; }
-  .chip.on .k { color: #333; }
+  .chip.on { background: linear-gradient(135deg,var(--gold),var(--gold2)); color: #2a2006; border-color: transparent; box-shadow: 0 4px 12px rgba(231,166,48,.3); }
+  .chip.on .k { color: #4a3a10; }
   .chip .red { color: #ff9a9a; } .chip.on .red { color: var(--red); }
 
   .hand { display: flex; justify-content: center; padding: 18px 12px 6px; }
   .hand .card + .card { margin-left: calc(min(27px, (100vw - 24px - var(--cw)) / 12) - var(--cw)); }
-  .hand .card.sel { transform: translateY(-16px); box-shadow: 0 0 0 2px var(--gold), 0 4px 8px rgba(0,0,0,.4); }
-  .hand .card.hint::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 5px; height: 5px; margin-left: -2px; border-radius: 50%; background: var(--gold); }
+  .hand .card.sel { transform: translateY(-16px); box-shadow: 0 0 0 2px var(--gold), 0 10px 18px rgba(0,0,0,.4); }
+  .hand .card.hint::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px var(--gold); }
 
-  .actions { display: grid; grid-template-columns: auto auto 1fr 1.4fr; gap: 8px; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); }
-  .btn { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.12); font-weight: 600; }
-  .btn.primary { background: var(--gold); color: #222; }
+  .actions { display: grid; grid-template-columns: auto auto 1fr 1.4fr; gap: 8px; padding: 6px 14px calc(12px + env(safe-area-inset-bottom)); }
+  .btn { padding: 12px 14px; border-radius: 14px; background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); border: 1px solid var(--line);
+    font-weight: 650; box-shadow: var(--sh-1); transition: transform .1s, box-shadow .15s, filter .15s; }
+  .btn:active:not(:disabled) { transform: translateY(1px) scale(.99); }
+  .btn.primary { background: linear-gradient(135deg, #ffd776 0%, var(--gold) 45%, var(--gold2) 100%); color: #2a2006; border-color: transparent;
+    box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 6px 18px rgba(231,166,48,.32); }
+  .btn.ok { background: linear-gradient(135deg, #5ee3a1, #22a865); color: #04241a; border-color: transparent; box-shadow: 0 6px 18px rgba(34,168,101,.3); }
   .btn.small { padding: 12px 10px; font-size: 13px; }
+  .btn.link { background: none; border: 0; box-shadow: none; color: var(--muted); font-weight: 500; font-size: 13px; padding: 8px; }
 
   /* overlay */
-  .ov { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
-  .panel { background: #10261d; border: 1px solid #ffffff22; border-radius: 16px; padding: 16px; width: 100%; max-width: 420px; max-height: 90dvh; overflow: auto; }
-  .panel h2 { margin: 0 0 4px; font-size: 18px; }
+  .ov { position: fixed; inset: 0; background: rgba(3,10,7,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; animation: fade .18s ease; }
+  .ov.top { z-index: 15; }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes rise { from { transform: translateY(10px) scale(.98); opacity: 0; } }
+  .panel { background: linear-gradient(165deg, #1b3e30 0%, #12291f 55%, #0d1f18 100%); border: 1px solid rgba(255,255,255,.1); border-radius: 22px;
+    padding: 18px; width: 100%; max-width: 440px; max-height: 88dvh; overflow: auto; box-shadow: var(--sh-2), 0 1px 0 rgba(255,255,255,.06) inset; animation: rise .22s ease; }
+  .panel h2 { margin: 0 0 4px; font-size: 19px; letter-spacing: .2px; }
+  .panel h3 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 650; }
   .panel p { margin: 4px 0 12px; color: var(--muted); font-size: 14px; }
-  .slot { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.06); margin-bottom: 8px; }
-  .slot .grow { flex: 1; min-width: 0; }
-  .slot .sub { font-size: 12px; color: var(--muted); }
-  input[type=text] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #ffffff33; background: rgba(0,0,0,.3); color: var(--ink); font: inherit; margin-bottom: 12px; }
-  table.money { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 12px; }
-  table.money td, table.money th { padding: 6px 4px; border-bottom: 1px solid #ffffff14; text-align: right; }
+  .row { display: flex; gap: 8px; }
+
+  .who-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .who-btn { padding: 18px 10px; border-radius: 18px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--sh-1); text-align: center; }
+  .who-btn .nm { font-size: 20px; font-weight: 750; }
+  .who-btn .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .who-btn.free { background: linear-gradient(160deg, rgba(245,196,81,.22), rgba(245,196,81,.06)); border-color: rgba(245,196,81,.45); }
+
+  .ready-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 12px; }
+  .rd { padding: 8px 4px; border-radius: 12px; text-align: center; font-size: 13px; background: rgba(0,0,0,.22); border: 1px solid var(--line); }
+  .rd .ic { font-size: 15px; display: block; margin-bottom: 2px; color: var(--muted); }
+  .rd.on { background: linear-gradient(160deg, rgba(63,211,138,.25), rgba(63,211,138,.06)); border-color: rgba(63,211,138,.5); }
+  .rd.on .ic { color: var(--ok); }
+  .rd.me { font-weight: 700; }
+  .note { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  .note b { color: var(--ink); }
+
+  table.money { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0 10px; }
+  table.money td, table.money th { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+  table.money th { color: var(--muted); font-weight: 600; font-size: 12px; }
   table.money td:first-child, table.money th:first-child { text-align: left; }
   table.money .mini { color: var(--muted); font-size: 12px; }
-  .log { font-size: 12px; color: var(--muted); max-height: 180px; overflow: auto; border-top: 1px solid #ffffff14; padding-top: 6px; }
-  .log div { padding: 2px 0; }
+  table.money tr.win td.w { color: var(--gold); font-weight: 700; }
+  .pos { color: var(--ok); } .neg { color: #ff9393; }
+  .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 4px; }
+  .tot { padding: 10px 4px; border-radius: 14px; text-align: center; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--sh-1); }
+  .tot .n { font-size: 12px; color: var(--muted); }
+  .tot .v { font-size: 15px; font-weight: 750; margin-top: 2px; }
+  .tot.me { border-color: rgba(245,196,81,.5); }
+  .log { font-size: 12px; color: var(--muted); max-height: 200px; overflow: auto; border-radius: 12px; background: rgba(0,0,0,.2); padding: 8px 10px; }
+  .log div { padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,.05); }
+  .log div.k-chop { color: #ffb4b4; } .log div.k-end { color: var(--gold); font-weight: 600; } .log div.k-start { color: var(--ink); }
   .pause-ic { font-size: 34px; text-align: center; }
+  .muted { color: var(--muted); }
 
-  .toast { position: fixed; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); background: #000d; padding: 8px 14px; border-radius: 10px;
-    font-size: 14px; z-index: 20; max-width: 92vw; text-align: center; pointer-events: none; }
-  .toast.err { background: var(--danger); }
+  .toast { position: fixed; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(10,20,16,.92); border: 1px solid var(--line);
+    padding: 9px 15px; border-radius: 12px; box-shadow: var(--sh-2); font-size: 14px; z-index: 20; max-width: 92vw; text-align: center; pointer-events: none; }
+  .toast.err { background: linear-gradient(135deg,#ff7a7e,#d93b41); border-color: transparent; }
 
   /* thanh điều khiển mô phỏng */
-  .sim { display: flex; gap: 6px; align-items: center; padding: 6px 12px; background: #0008; font-size: 12px; flex-wrap: wrap; }
+  .sim { display: flex; gap: 6px; align-items: center; padding: 6px 12px; background: rgba(0,0,0,.45); font-size: 12px; flex-wrap: wrap; }
   .sim button { padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.12); }
   .sim button.on { background: var(--gold); color: #222; }
   .sim label { display: inline-flex; gap: 4px; align-items: center; }
@@ -257,8 +302,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn) {
 // Mô phỏng: chạy RoomStateMachine ngay trong trang, 4 slot ảo, đổi góc nhìn bằng thanh trên cùng.
 function SimTransport(onState, onError, onConn) {
   const sm = new E.RoomStateMachine('sim');
-  const names = ['Tùng', 'Vợ', 'Bạn A', 'Bạn B'];
-  for (let i = 0; i < 4; i++) { sm.claim(i, 'sim' + i); sm.setName(i, names[i]); sm.setOnline(i, true, Date.now()); }
+  for (let i = 0; i < 4; i++) { sm.claim(i, 'sim' + i); sm.setOnline(i, true, Date.now()); }
   const sim = { seat: 0, follow: true, sm };
   const rng = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
   const emit = () => onState(sm.viewFor(sim.seat, Date.now()));
@@ -266,11 +310,9 @@ function SimTransport(onState, onError, onConn) {
   const run = (seat, msg) => {
     const now = Date.now();
     switch (msg.type) {
-      case 'start': return sm.start(now, rng);
+      case 'ready': return sm.setReady(seat, msg.on !== false, now, rng);
       case 'play': return sm.play(seat, msg.cards, now);
       case 'pass': return sm.pass(seat, now);
-      case 'rename': return sm.setName(seat, msg.name);
-      case 'resetLedger': sm.phase !== 'playing' && sm.resetLedger(); return { ok: true };
       default: return { ok: true };
     }
   };
@@ -282,6 +324,7 @@ function SimTransport(onState, onError, onConn) {
   onConn(true);
   setTimeout(emit, 0);
   window.__sim = sim;
+  sim.allReady = () => { for (let i = 0; i < 4; i++) if (!sm.ready[i]) sm.setReady(i, true, Date.now(), rng); if (sim.follow && sm.game) sim.seat = sm.game.turn; emit(); };
   return {
     sim,
     send(msg) {
@@ -299,7 +342,7 @@ let offset = 0;             // serverNow - Date.now()
 let connected = false;
 let selected = new Set();
 let sortMode = 'rank';
-let modal = null;           // 'ledger' | 'slots' | null
+let modal = null;           // 'ledger' | null
 let toast = null, toastTimer = null;
 let lastV = -1, lastTurnMine = false;
 
@@ -362,9 +405,9 @@ function render() {
   if (S.me < 0) html += slotPicker();
   else if (S.phase === 'lobby' || !S.game) html += lobby();
   else html += board();
-  if (modal === 'ledger') html += ledgerModal();
   if (S.me >= 0 && S.phase === 'roundEnd') html += settlement();
   if (S.game && S.phase === 'playing' && S.game.paused) html += pauseOverlay();
+  if (modal === 'ledger') html += ledgerModal();
   if (toast) html += `<div class="toast ${toast.err ? 'err' : ''}">${esc(toast.text)}</div>`;
   app.innerHTML = html;
   tickTimers();
@@ -377,7 +420,7 @@ function simBar() {
   const nets = [0, 1, 2, 3].map((i) => `<button data-act="simnet" data-i="${i}" title="Bật/tắt mạng"><span class="dot ${sm.slots[i].online ? '' : 'off'}"></span>${i + 1}</button>`).join('');
   return `<div class="sim"><b>Mô phỏng</b> Xem: ${seats}
     <label><input type="checkbox" data-act="simfollow" ${sim.follow ? 'checked' : ''}>Theo lượt</label>
-    Mạng: ${nets}</div>`;
+    Mạng: ${nets} ${sm.phase !== 'playing' ? '<button data-act="simready">Cả 4 sẵn sàng</button>' : ''}</div>`;
 }
 
 function header() {
@@ -385,42 +428,55 @@ function header() {
   const bal = me >= 0 ? S.ledger[me] : 0;
   const conn = SIM ? '' : `<span class="pill"><span class="dot ${connected ? '' : 'off'}"></span>${connected ? 'Online' : 'Mất mạng'}</span>`;
   return `<header>
-    <div class="title">Tiến Lên Miền Bắc${S.gameNo ? ` · Ván ${S.gameNo}` : ''}</div>
+    <div class="title">Tiến Lên Miền Bắc${S.gameNo ? ` <small>· Ván ${S.gameNo}</small>` : ''}</div>
     ${conn}
     ${me >= 0 ? `<button class="pill ${bal > 0 ? 'pos' : bal < 0 ? 'neg' : ''}" data-act="ledger">${formatMoney(bal)}</button>` : ''}
   </header>`;
 }
 
 function slotPicker() {
-  const rows = S.slots.map((s, i) => {
-    const status = !s.claimed ? 'Trống' : s.online ? 'Đang online' : 'Offline';
-    const btn = !s.claimed
-      ? `<button class="btn primary" data-act="claim" data-i="${i}">Chọn</button>`
-      : s.online ? `<button class="btn" disabled>Đã có người</button>`
-      : `<button class="btn" data-act="claimForce" data-i="${i}">Nhận lại</button>`;
-    return `<div class="slot"><div class="grow"><div><b>${esc(s.name)}</b></div><div class="sub"><span class="dot ${s.online ? '' : 'off'}"></span>Slot ${i + 1} · ${status}</div></div>${btn}</div>`;
+  const btns = S.slots.map((s, i) => {
+    if (!s.claimed) return `<button class="who-btn free" data-act="claim" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub">Chạm để chọn</div></button>`;
+    if (s.online) return `<button class="who-btn" disabled><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot"></span>Đang ở máy khác</div></button>`;
+    return `<button class="who-btn" data-act="claimForce" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot off"></span>Offline · nhận lại</div></button>`;
   }).join('');
   return `<div class="ov"><div class="panel">
     <h2>Bạn là ai?</h2>
-    <p>Chọn slot của bạn. Máy này sẽ nhớ lựa chọn, lần sau mở link là vào thẳng.</p>
-    <input type="text" id="nameInput" maxlength="16" placeholder="Tên hiển thị (không bắt buộc)">
-    ${rows}
+    <p>Máy này sẽ nhớ lựa chọn, lần sau mở link là vào thẳng.</p>
+    <div class="who-grid">${btns}</div>
   </div></div>`;
 }
 
+// Khối đồng thuận: cả 4 người bấm Sẵn sàng thì mới chia bài.
+function readyBlock() {
+  const r = S.ready || [];
+  const n = r.filter(Boolean).length;
+  const chips = S.slots.map((s, i) => {
+    const off = !(s.claimed && s.online);
+    return `<div class="rd ${r[i] ? 'on' : ''} ${i === S.me ? 'me' : ''}"><span class="ic">${off ? '<span class="dot off"></span>' : r[i] ? '✓' : '…'}</span>${esc(s.name)}</div>`;
+  }).join('');
+  const op = S.nextOpener;
+  const opener = op != null ? `<b>${esc(seatName(op))}</b> về Nhất ván trước nên đi trước.` : 'Ván đầu: ai có <b>3♠</b> đi trước.';
+  const mine = !!r[S.me];
+  const btn = !S.allOnline
+    ? `<button class="btn" style="flex:2" disabled>Chờ đủ 4 người online</button>`
+    : mine
+      ? `<button class="btn ok" data-act="unready" style="flex:2">✓ Đã sẵn sàng (${n}/4)</button>`
+      : `<button class="btn primary" data-act="ready" style="flex:2">Sẵn sàng (${n}/4)</button>`;
+  return { chips: `<div class="ready-list">${chips}</div><p class="note">${opener} Bài được chia khi cả 4 người sẵn sàng.</p>`, btn };
+}
+
 function lobby() {
-  const rows = S.slots.map((s, i) => `<div class="slot"><div class="grow"><b>${esc(s.name)}</b>${i === S.me ? ' (bạn)' : ''}
-      <div class="sub"><span class="dot ${s.online ? '' : 'off'}"></span>${!s.claimed ? 'Chưa có người' : s.online ? 'Sẵn sàng' : 'Offline'}</div></div></div>`).join('');
-  const missing = S.slots.filter((s) => !(s.claimed && s.online)).length;
-  return `<div style="padding:12px;flex:1;overflow:auto">
-    <h2 style="margin:4px 0 12px">Phòng chờ</h2>
-    ${rows}
-    <input type="text" id="renameInput" maxlength="16" value="${esc(S.slots[S.me].name)}" style="margin-top:8px">
-    <div style="display:flex;gap:8px">
-      <button class="btn" data-act="rename" style="flex:1">Đổi tên</button>
-      <button class="btn primary" data-act="start" style="flex:2" ${S.canStart ? '' : 'disabled'}>${S.canStart ? 'Bắt đầu ván' : `Chờ ${missing} người`}</button>
+  const rb = readyBlock();
+  return `<div style="padding:14px;flex:1;overflow:auto">
+    <div class="panel" style="animation:none">
+      <h2>Phòng chờ</h2>
+      <p>Bạn là <b style="color:var(--ink)">${esc(S.slots[S.me].name)}</b>.</p>
+      ${rb.chips}
+      <div class="row">${rb.btn}<button class="btn" data-act="ledger" style="flex:1">Bảng tiền</button></div>
+      <div style="text-align:center"><button class="btn link" data-act="release">Không phải ${esc(S.slots[S.me].name)}? Đổi người</button></div>
     </div>
-    <p style="color:var(--muted);font-size:13px;margin-top:16px">Chia link này cho cả nhóm: <b>${esc(location.origin + location.pathname)}</b></p>
+    <p style="color:var(--muted);font-size:13px;margin-top:16px;text-align:center">Link phòng: <b>${esc(location.origin + location.pathname)}</b></p>
   </div>`;
 }
 
@@ -508,42 +564,64 @@ function pauseOverlay() {
   </div></div>`;
 }
 
+function settlementTable(st, chops) {
+  if (st.winner == null) return `<p>Ván hòa — cả bàn kẹt 2. Không ai mất tiền.</p>`;
+  const rows = st.lines.map((l) => {
+    const parts = [`${l.cards} lá × 10k${l.cong ? ' × 2 (cóng)' : ''} = ${formatMoney(l.base).replace('+', '')}`];
+    l.thoi.forEach((t) => parts.push(`thối ${cardLabel(t.card)} ${formatMoney(t.amount).replace('+', '')}`));
+    return `<tr><td>${esc(seatName(l.seat))}<div class="mini">${parts.join(' · ')}</div><div class="mini">${l.hand.map(cardText).join(' ')}</div></td><td class="neg">${formatMoney(-l.total)}</td></tr>`;
+  }).join('');
+  const ch = (chops || []).length ? `<p style="font-size:13px">Chặt trong ván: ${chops.map((c) => `${esc(seatName(c.by))} chặt ${cardLabel(c.card)} của ${esc(seatName(c.victim))} (${formatMoney(c.amount)})`).join('; ')}</p>` : '';
+  return `<p><b style="color:var(--gold)">${esc(seatName(st.winner))}</b> về Nhất.</p>
+    <table class="money"><tr><th>Người thua</th><th>Trả</th></tr>${rows}
+    <tr><td><b>${esc(seatName(st.winner))}</b> nhận</td><td class="pos"><b>${formatMoney(st.gain)}</b></td></tr></table>${ch}`;
+}
+
 function settlement() {
   const g = S.game, st = g.settlement;
   if (!st) return '';
-  let body;
-  if (st.winner == null) body = `<p>Ván hòa — cả bàn kẹt 2. Không ai mất tiền.</p>`;
-  else {
-    const rows = st.lines.map((l) => {
-      const parts = [`${l.cards} lá × 10k${l.cong ? ' × 2 (cóng)' : ''} = ${formatMoney(l.base).replace('+', '')}`];
-      l.thoi.forEach((t) => parts.push(`thối ${cardLabel(t.card)} ${formatMoney(t.amount).replace('+', '')}`));
-      return `<tr><td>${esc(seatName(l.seat))}<div class="mini">${parts.join(' · ')}</div><div class="mini">${l.hand.map(cardText).join(' ')}</div></td><td>${formatMoney(-l.total)}</td></tr>`;
-    }).join('');
-    body = `<p><b style="color:var(--gold)">${esc(seatName(st.winner))}</b> về Nhất.</p>
-      <table class="money"><tr><th>Người thua</th><th>Trả</th></tr>${rows}
-      <tr><td><b>${esc(seatName(st.winner))}</b> nhận</td><td><b>${formatMoney(st.gain)}</b></td></tr></table>`;
-  }
-  const chops = g.chops.length ? `<p style="font-size:13px">Chặt trong ván: ${g.chops.map((c) => `${esc(seatName(c.by))} chặt ${cardLabel(c.card)} của ${esc(seatName(c.victim))} (${formatMoney(c.amount)})`).join('; ')}</p>` : '';
+  const rb = readyBlock();
   return `<div class="ov"><div class="panel">
-    <h2>Kết thúc ván ${S.gameNo}</h2>${body}${chops}
-    <div style="display:flex;gap:8px">
+    <h2>Kết thúc ván ${S.gameNo}</h2>${settlementTable(st, g.chops)}
+    ${rb.chips}
+    <div class="row">
       <button class="btn" data-act="ledger" style="flex:1">Bảng tiền</button>
-      <button class="btn primary" data-act="start" style="flex:2" ${S.canStart ? '' : 'disabled'}>${S.canStart ? 'Ván mới' : 'Chờ đủ 4 người online'}</button>
+      ${rb.btn}
     </div>
+    <div style="text-align:center"><button class="btn link" data-act="release">Đổi người trên máy này</button></div>
   </div></div>`;
 }
 
 function ledgerModal() {
-  const rows = S.slots.map((s, i) => `<tr><td>${esc(s.name)}${i === S.me ? ' (bạn)' : ''}</td><td>${formatMoney(S.ledger[i])}</td></tr>`).join('');
-  const log = [...S.log].reverse().map((e) => `<div>${esc(e.text)}</div>`).join('');
-  return `<div class="ov" data-act="closeModal"><div class="panel" data-stop>
+  const H = S.history || [];
+  const totals = S.slots.map((s, i) => {
+    const v = S.ledger[i];
+    return `<div class="tot ${i === S.me ? 'me' : ''}"><div class="n">${esc(s.name)}</div><div class="v ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${formatMoney(v)}</div></div>`;
+  }).join('');
+  const last = H[H.length - 1];
+  let latest = '<p>Chưa có ván nào kết thúc.</p>';
+  if (last) {
+    const ev = (S.log || []).filter((e) => e.g === last.no);
+    latest = `<h3>Ván ${last.no} · gần nhất</h3>
+      ${last.settlement ? settlementTable(last.settlement, last.chops) : ''}
+      <div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>`;
+  }
+  const older = H.slice(0, -1).reverse();
+  const cell = (v) => `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted'}">${v ? formatMoney(v) : '0'}</span>`;
+  const olderHtml = older.length ? `<h3>Các ván trước</h3>
+    <table class="money"><tr><th>Ván</th>${S.slots.map((s) => `<th>${esc(s.name)}</th>`).join('')}</tr>
+    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
+    </table>` : '';
+  const live = S.phase === 'playing' ? `<p class="note">Đang chơi ván ${S.gameNo} — tiền ván này cộng khi kết thúc (riêng tiền chặt đã cộng ngay).</p>` : '';
+  return `<div class="ov top" data-act="closeModal"><div class="panel" data-stop>
     <h2>Bảng tiền</h2>
-    <table class="money">${rows}</table>
-    <div class="log">${log || 'Chưa có sự kiện'}</div>
-    <div style="display:flex;gap:8px;margin-top:12px">
-      <button class="btn" data-act="resetLedger" ${S.phase === 'playing' ? 'disabled' : ''}>Reset tiền</button>
+    <div class="totals">${totals}</div>
+    ${live}${latest}${olderHtml}
+    <div class="row" style="margin-top:14px">
+      <button class="btn" data-act="newSession" ${S.phase === 'playing' ? 'disabled' : ''}>Phiên mới</button>
       <button class="btn primary" data-act="closeModal" style="flex:1">Đóng</button>
     </div>
+    <p class="note" style="margin:10px 0 0;text-align:center">Phiên: <b>${esc(ROOM)}</b></p>
   </div></div>`;
 }
 
@@ -573,18 +651,19 @@ app.addEventListener('click', (e) => {
   }
   const el = e.target.closest('[data-act]');
   if (!el) return;
-  if (el.dataset.act === 'closeModal' && e.target.closest('[data-stop]') && el.classList.contains('ov')) return;
+  if (el.dataset.act === 'closeModal' && el.classList.contains('ov') && e.target.closest('[data-stop]')) return;
   const i = Number(el.dataset.i);
   switch (el.dataset.act) {
     case 'claim':
     case 'claimForce': {
-      if (el.dataset.act === 'claimForce' && !confirm(`Nhận lại slot "${S.slots[i].name}" trên máy này? Chỉ làm khi đó đúng là bạn.`)) return;
-      const name = (document.getElementById('nameInput') || {}).value;
-      T.send({ type: 'claim', seat: i, name, force: el.dataset.act === 'claimForce' });
+      if (el.dataset.act === 'claimForce' && !confirm(`Nhận lại "${S.slots[i].name}" trên máy này? Chỉ làm khi đó đúng là bạn.`)) return;
+      T.send({ type: 'claim', seat: i, force: el.dataset.act === 'claimForce' });
       break;
     }
-    case 'rename': T.send({ type: 'rename', name: document.getElementById('renameInput').value }); break;
-    case 'start': T.send({ type: 'start' }); break;
+    case 'ready': T.send({ type: 'ready', on: true }); break;
+    case 'unready': T.send({ type: 'ready', on: false }); break;
+    case 'release': if (confirm('Rời slot này để chọn người khác?')) { modal = null; T.send({ type: 'release' }); } break;
+    case 'simready': T.sim.allReady(); break;
     case 'pick': selected = new Set(el.dataset.cards.split(',').map(Number)); render(); break;
     case 'clear': selected.clear(); render(); break;
     case 'sort': sortMode = sortMode === 'rank' ? 'suit' : 'rank'; render(); break;
@@ -596,7 +675,16 @@ app.addEventListener('click', (e) => {
     case 'pass': selected.clear(); T.send({ type: 'pass' }); break;
     case 'ledger': modal = 'ledger'; render(); break;
     case 'closeModal': modal = null; render(); break;
-    case 'resetLedger': if (SIM || confirm('Reset bảng tiền về 0 cho cả nhóm?')) T.send({ type: 'resetLedger' }); break;
+    case 'newSession': {
+      // Phiên mới = phòng mới với bảng tiền riêng; phiên hiện tại giữ nguyên, quay lại bằng link cũ.
+      const d = new Date(now() + 7 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
+      const id = `tlmb-${d}-${Math.random().toString(36).slice(2, 6)}`;
+      if (!confirm(`Mở phiên mới "${id}" với bảng tiền riêng?\n\nPhiên hiện tại không bị xoá. Gửi link mới cho cả 4 người để vào cùng phiên.`)) break;
+      const u = new URL(location.href);
+      u.searchParams.set('room', id);
+      location.href = u.toString();
+      break;
+    }
     case 'simseat': T.sim.seat = i; T.sim.follow = false; selected.clear(); T.sim.emit(); break;
     case 'simnet': T.sim.sm.setOnline(i, !T.sim.sm.slots[i].online, Date.now()); T.sim.emit(); break;
   }

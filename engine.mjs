@@ -59,6 +59,7 @@ export const ERRORS = {
   SLOT_IN_USE: 'Slot đang online ở máy khác',
   NOT_READY: 'Cần đủ 4 người online',
   NOT_SEATED: 'Bạn chưa chọn slot',
+  NOT_ALL_READY: 'Cần cả 4 người bấm Sẵn sàng',
   UNKNOWN: 'Lệnh không rõ',
 };
 
@@ -253,13 +254,17 @@ export const formatMoney = (v) => {
 export const TURN_MS = 20000;
 export const AUTOPASS_MS = 3000;
 export const SEATS = 4;
+export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
+export const HISTORY_MAX = 100;
 
 // Trạng thái: lobby → playing → roundEnd → playing …  (pause là cờ trong playing)
 export class RoomStateMachine {
   constructor(id, saved) {
     this.id = id;
-    this.slots = Array.from({ length: SEATS }, (_, i) => ({ name: `Người chơi ${i + 1}`, token: null, online: false }));
+    this.slots = Array.from({ length: SEATS }, (_, i) => ({ name: PLAYERS[i], token: null, online: false }));
     this.ledger = [0, 0, 0, 0];
+    this.ready = [false, false, false, false]; // đồng thuận bắt đầu ván mới
+    this.history = []; // [{ no, winner, delta:[x4], opener }] — tiền từng ván
     this.gameNo = 0;
     this.prevWinner = null;
     this.phase = 'lobby';
@@ -268,12 +273,21 @@ export class RoomStateMachine {
     this.version = 0;
     this.lastEvent = null;
     if (saved) this.restore(saved);
+    this.normalize();
+  }
+
+  // Ép tên cố định + bổ sung trường mới cho state cũ (gọi sau mỗi lần nạp state).
+  normalize() {
+    this.slots.forEach((s, i) => (s.name = PLAYERS[i]));
+    if (!Array.isArray(this.ready) || this.ready.length !== SEATS) this.ready = [false, false, false, false];
+    if (!Array.isArray(this.history)) this.history = [];
+    return this;
   }
 
   // ---------- persistence ----------
   toJSON() {
-    const { id, slots, ledger, gameNo, prevWinner, phase, game, log, version, lastEvent } = this;
-    return { id, slots, ledger, gameNo, prevWinner, phase, game, log, version, lastEvent };
+    const { id, slots, ledger, ready, history, gameNo, prevWinner, phase, game, log, version, lastEvent } = this;
+    return { id, slots, ledger, ready, history, gameNo, prevWinner, phase, game, log, version, lastEvent };
   }
   restore(s) {
     Object.assign(this, JSON.parse(JSON.stringify(s)));
@@ -289,9 +303,9 @@ export class RoomStateMachine {
   bump(event) {
     this.version++;
     if (event) {
-      this.lastEvent = { ...event, v: this.version };
+      this.lastEvent = { ...event, v: this.version, g: this.gameNo };
       this.log.push(this.lastEvent);
-      if (this.log.length > 60) this.log.splice(0, this.log.length - 60);
+      if (this.log.length > 400) this.log.splice(0, this.log.length - 400);
     }
   }
   err(code) {
@@ -330,10 +344,17 @@ export class RoomStateMachine {
   seatOfToken(token) {
     return token ? this.slots.findIndex((s) => s.token === token) : -1;
   }
-  setName(seat, name) {
-    const n = String(name || '').trim().slice(0, 16);
-    if (!n) return this.err('INVALID_COMBO');
-    this.slots[seat].name = n;
+  // Tên cố định — giữ hàm để tương thích, không đổi gì.
+  setName() {
+    return { ok: true };
+  }
+  // Nhả slot (đổi người trên máy này). Không cho khi đang chơi.
+  release(seat) {
+    if (!(seat >= 0 && seat < SEATS)) return this.err('NOT_SEATED');
+    if (this.phase === 'playing') return this.err('NOT_PLAYING');
+    this.slots[seat].token = null;
+    this.slots[seat].online = false;
+    this.ready[seat] = false;
     this.bump();
     return { ok: true };
   }
@@ -342,6 +363,7 @@ export class RoomStateMachine {
     const sl = this.slots[seat];
     if (sl.online === online) return;
     sl.online = online;
+    if (!online) this.ready[seat] = false;
     const g = this.game;
     if (this.phase === 'playing' && g) {
       if (!online && !g.paused) {
@@ -366,13 +388,32 @@ export class RoomStateMachine {
   }
 
   // ---------- game flow ----------
+  allOnline() {
+    return this.slots.every((s) => s.token && s.online);
+  }
   canStart() {
-    return this.phase !== 'playing' && this.slots.every((s) => s.token && s.online);
+    return this.phase !== 'playing' && this.allOnline() && this.ready.every(Boolean);
+  }
+  // Người đi trước ván tới: người về Nhất ván gần nhất; chưa có ai thắng thì người giữ 3♠.
+  nextOpener() {
+    return this.prevWinner;
+  }
+
+  // Bấm/bỏ Sẵn sàng. Người thứ 4 bấm → chia bài luôn (rng chỉ dùng lúc đó).
+  setReady(seat, on, now, rng) {
+    if (!(seat >= 0 && seat < SEATS)) return this.err('NOT_SEATED');
+    if (this.phase === 'playing') return this.err('NOT_PLAYING');
+    this.ready[seat] = !!on;
+    this.bump();
+    if (this.canStart()) return this.start(now, rng);
+    return { ok: true };
   }
 
   start(now, rng) {
     if (this.phase === 'playing') return this.err('NOT_PLAYING');
-    if (!this.canStart()) return this.err('NOT_READY');
+    if (!this.allOnline()) return this.err('NOT_READY');
+    if (!this.ready.every(Boolean)) return this.err('NOT_ALL_READY');
+    this.ready = [false, false, false, false];
     const deck = shuffle(makeDeck(), rng);
     const hands = Array.from({ length: SEATS }, (_, i) => sortCards(deck.slice(i * 13, i * 13 + 13)));
     this.gameNo++;
@@ -394,6 +435,9 @@ export class RoomStateMachine {
       winner: null,
       settlement: null,
       chops: [],
+      ledgerAtStart: [...this.ledger],
+      opener,
+      firstGame,
     };
     this.phase = 'playing';
     this.bump({ kind: 'start', seat: opener, text: `Ván ${this.gameNo}: ${this.name(opener)} đi trước${firstGame ? ' (có 3♠)' : ''}` });
@@ -505,6 +549,12 @@ export class RoomStateMachine {
       this.prevWinner = winner;
       this.bump({ kind: 'end', seat: winner, text: `${this.name(winner)} về Nhất, ăn ${formatMoney(s.gain)}` });
     }
+    const base = g.ledgerAtStart || this.ledger;
+    // chỉ ván gần nhất giữ chi tiết (settlement, chặt); ván cũ chỉ còn tiền mỗi người
+    this.history.forEach((h) => { delete h.settlement; delete h.chops; });
+    this.history.push({ no: this.gameNo, winner, opener: g.opener, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops });
+    if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
+    this.ready = [false, false, false, false];
     this.phase = 'roundEnd';
     return { ok: true, finished: true };
   }
@@ -531,10 +581,7 @@ export class RoomStateMachine {
     return false;
   }
 
-  resetLedger() {
-    this.ledger = [0, 0, 0, 0];
-    this.bump({ kind: 'info', text: 'Đã reset bảng tiền' });
-  }
+  // Không có reset tiền: muốn bảng tiền mới thì mở phiên (room) mới, phiên cũ giữ nguyên.
 
   // State gửi cho 1 người: chỉ lộ bài của chính mình (lộ hết khi ván kết thúc).
   viewFor(seat, now) {
@@ -548,9 +595,14 @@ export class RoomStateMachine {
       phase: this.phase,
       gameNo: this.gameNo,
       canStart: this.canStart(),
+      allOnline: this.allOnline(),
+      ready: this.ready,
+      nextOpener: this.phase === 'playing' ? null : this.nextOpener(),
       slots: this.slots.map((s) => ({ name: s.name, claimed: !!s.token, online: s.online })),
       ledger: this.ledger,
-      log: this.log.slice(-20),
+      history: this.history,
+      // toàn bộ sự kiện của ván đang chơi + ván đã xong gần nhất
+      log: this.log.filter((e) => e.g > 0 && e.g >= this.gameNo - (this.phase === 'playing' ? 1 : 0)),
       lastEvent: this.lastEvent,
       game: g && {
         turn: g.turn,

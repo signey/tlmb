@@ -12,7 +12,7 @@ export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/
 export function hydrate(node, room) {
   const sm = new RoomStateMachine(room);
   if (node && node.state) Object.assign(sm, JSON.parse(node.state)); // giữ nguyên online/pause (khác restore())
-  return sm;
+  return sm.normalize();
 }
 export const serialize = (sm) => ({ state: JSON.stringify(sm.toJSON()) });
 
@@ -28,16 +28,15 @@ export function applyAction(node, { room, uid, msg, now, seed, online }) {
     case 'claim':
       res = sm.claim(Number(msg.seat), uid, { force: !!msg.force });
       if (res.ok) {
-        if (msg.name) sm.setName(Number(msg.seat), msg.name);
         sm.setOnline(Number(msg.seat), online, now);
         sm.slots.forEach((s, i) => { if (!s.token && s.online) sm.setOnline(i, false, now); }); // slot cũ vừa nhả
       }
       break;
-    case 'rename':
-      res = seat >= 0 ? sm.setName(seat, msg.name) : err('NOT_SEATED');
+    case 'ready':
+      res = seat >= 0 ? sm.setReady(seat, msg.on !== false, now, seededRng(seed)) : err('NOT_SEATED');
       break;
-    case 'start':
-      res = seat >= 0 ? sm.start(now, seededRng(seed)) : err('NOT_SEATED');
+    case 'release':
+      res = seat >= 0 ? sm.release(seat) : err('NOT_SEATED');
       break;
     case 'play':
       res = sm.play(seat, (msg.cards || []).map(Number), now);
@@ -47,9 +46,6 @@ export function applyAction(node, { room, uid, msg, now, seed, online }) {
       break;
     case 'tick':
       sm.tick(now); // chưa tới hạn thì không đổi gì
-      break;
-    case 'resetLedger':
-      if (seat >= 0 && sm.phase !== 'playing') sm.resetLedger();
       break;
     default:
       res = err('UNKNOWN');
