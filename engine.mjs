@@ -288,6 +288,19 @@ export const ScoringEngine = {
     });
     return { winner, gain, lines };
   },
+
+  // Tới trắng (được chia tứ quý 2): mỗi người còn lại trả đúng 13 lá, không tính cóng (và không thể còn 2 để thối)
+  settleInstant(hands, winner, active, kind = 'quad2') {
+    const lines = [];
+    let gain = 0;
+    hands.forEach((hand, seat) => {
+      if (seat === winner || (active && !active[seat])) return;
+      const cards = 13, base = cards * MONEY_PER_CARD;
+      gain += base;
+      lines.push({ seat, cards, cong: false, base, thoi: [], thoiTotal: 0, total: base, hand: sortCards(hand) });
+    });
+    return { winner, gain, lines, instant: kind };
+  },
 };
 
 export const formatMoney = (v) => {
@@ -301,7 +314,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261209f';
+export const APP_V = '20261209g';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -575,6 +588,16 @@ export class RoomStateMachine {
     this.phase = 'playing';
     if (reseated) this.bump({ kind: 'seat', text: `Bốc chỗ ngồi mới (${SEAT_GAMES} ván): ${this.order().map((i) => this.name(i)).join(' → ')}` });
     const absent = [0, 1, 2, 3].filter((i) => !active[i]).map((i) => this.name(i));
+    // Tới trắng: ai được chia đủ tứ quý 2 thắng ngay, ván kết thúc không cần đánh
+    const quad2 = hands.findIndex((h, i) => active[i] && h.filter(isTwo).length === 4);
+    if (quad2 >= 0) {
+      const g = this.game;
+      g.instant = 'quad2';
+      g.table = { seat: quad2, combo: RuleEngine.classify(hands[quad2].filter(isTwo)) }; // 4 lá 2 bày giữa bàn
+      g.lastSeat = quad2;
+      this.bump({ kind: 'start', seat: quad2, text: `Ván ${this.gameNo}: ${this.name(quad2)} được chia tứ quý 2${absent.length ? ` · không có ${absent.join(', ')}` : ''}` });
+      return this.finish(quad2);
+    }
     this.bump({ kind: 'start', seat: opener, text: `Ván ${this.gameNo}: ${this.name(opener)} đi trước${firstGame ? ` (có ${cardLabel(mustInclude)})` : ''}${absent.length ? ` · không có ${absent.join(', ')}` : ''}` });
     this.startTurn(now);
     this.game.turnExpiresAt += DEAL_ANIM_MS; // lượt đầu dài thêm thời gian hiệu ứng chia bài
@@ -729,14 +752,14 @@ export class RoomStateMachine {
       g.settlement = { winner: null, gain: 0, lines: [] };
       this.bump({ kind: 'end', text: 'Ván hòa: cả bàn kẹt 2' });
     } else {
-      const s = ScoringEngine.settle(g.hands, winner, g.playedAny, g.active);
+      const s = g.instant ? ScoringEngine.settleInstant(g.hands, winner, g.active, g.instant) : ScoringEngine.settle(g.hands, winner, g.playedAny, g.active);
       for (const l of s.lines) {
         this.ledger[l.seat] -= l.total;
         this.ledger[winner] += l.total;
       }
       g.settlement = s;
       this.prevWinner = winner;
-      this.bump({ kind: 'end', seat: winner, text: `${this.name(winner)} về Nhất, ăn ${formatMoney(s.gain)}` });
+      this.bump({ kind: 'end', seat: winner, text: g.instant ? `${this.name(winner)} tới trắng (tứ quý 2), ăn ${formatMoney(s.gain)}` : `${this.name(winner)} về Nhất, ăn ${formatMoney(s.gain)}` });
     }
     const base = g.ledgerAtStart || this.ledger;
     // chỉ ván gần nhất giữ chi tiết (settlement, chặt); ván cũ chỉ còn tiền mỗi người

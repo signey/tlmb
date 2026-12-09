@@ -521,7 +521,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261209f';
+import * as E from './engine.mjs?v=20261209g';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -740,7 +740,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209f'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209g'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1010,13 +1010,14 @@ function onState(st) {
     lastTurnMine = mine;
     keepAwake();
     if (prev && prev.gameNo !== st.gameNo) { selected.clear(); if (sortMode === 'custom') sortMode = 'rank'; handOrder = []; }
-    if (prev && prev.gameNo !== st.gameNo && g.reseated && st.phase === 'playing' && st.me >= 0) showSeatAnn(st.gameNo);
+    if (prev && prev.gameNo !== st.gameNo && g.reseated && st.phase !== 'lobby' && st.me >= 0) showSeatAnn(st.gameNo);
     if (!prev || prev.gameNo !== st.gameNo) loadOrder();
   }
   const ev = st.lastEvent;
   if (ev && ev.v > lastV && lastV !== -1) {
     const nm = (i) => (st.slots[i] ? st.slots[i].name : '');
     if (ev.kind === 'chop') showToast(`${nm(ev.seat)} chặt ${nm(ev.victim)} · ${formatMoney(ev.amount).replace('+', '')}${/ăn luôn/.test(ev.text) ? ' · ăn đè' : ''}`);
+    else if (ev.kind === 'end' && st.game && st.game.settlement && st.game.settlement.instant) showToast(`${nm(ev.seat)} được chia tứ quý 2 · tới trắng!`);
     else if (ev.kind === 'info' && st.phase === 'playing' && /mất kết nối|vào lại/.test(ev.text)) showToast(`${nm(ev.seat)} ${/mất kết nối/.test(ev.text) ? 'mất kết nối' : 'đã vào lại'}`);
   }
   if (st.lastEvent) lastV = st.lastEvent.v; else if (lastV === -1) lastV = 0;
@@ -1257,7 +1258,7 @@ function chatStatusHtml() {
   if (S.phase === 'lobby' || !g) return { cls: '', html: `<span class="tx2">Phòng chờ · <b>${nReady}/${present}</b> sẵn sàng</span>${present >= 2 ? readyBtn : ''}` };
   if (S.phase === 'roundEnd') {
     const st = g.settlement;
-    const win = st && st.winner != null ? `<b>${esc(seatName(st.winner))}</b> về Nhất` : 'Ván hòa';
+    const win = st && st.winner != null ? `<b>${esc(seatName(st.winner))}</b> ${winWord(st)}` : 'Ván hòa';
     return { cls: '', html: `<span class="tx2">Ván ${S.gameNo} xong · ${win} · ${nReady}/${present}</span>${readyBtn}` };
   }
   if (g.active && !g.active[me]) return { cls: '', html: `<span class="tx2">Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span>` };
@@ -1403,11 +1404,12 @@ function oppHtml(seat, pos) {
     const net = seatNets(st, g.chops)[seat];
     const left = g.hands[seat] || [];
     const line = st.lines && st.lines.find((l) => l.seat === seat);
-    const tag = st.winner === seat ? '★ Về Nhất' : line && line.cong ? `${left.length} lá · cóng` : `${left.length} lá`;
+    const tag = st.winner === seat ? (st.instant ? '★ Tới trắng' : '★ Về Nhất') : line && line.cong ? `${left.length} lá · cóng` : `${left.length} lá`;
+    const showLeft = left.length && !(st.instant && st.winner === seat); // tới trắng: tứ quý 2 đã bày giữa bàn
     return `<div class="opp ${pos} reveal ${st.winner === seat ? 'win' : ''}">${bubbleHtml(seat)}
       <div class="nm">${esc(s.name)}</div>
       <div class="rv-net ${tone(net)}">${money(net)}</div>
-      ${left.length ? `<div class="rv-cards">${left.map((c, k) => cardHtml(c, rankOf(c) === 12 ? 'two' : '').replace('class="card', `style="animation-delay:${k * 35}ms" class="card`)).join('')}</div>` : ''}
+      ${showLeft ? `<div class="rv-cards">${left.map((c, k) => cardHtml(c, rankOf(c) === 12 ? 'two' : '').replace('class="card', `style="animation-delay:${k * 35}ms" class="card`)).join('')}</div>` : ''}
       <div class="rv-tag">${tag}</div>
     </div>`;
   }
@@ -1439,9 +1441,9 @@ function board() {
     const nm = COMBO_NAMES[g.table.combo.type];
     const n = g.table.combo.cards.length;
     const fin = S.phase === 'roundEnd' && g.settlement && g.settlement.winner === g.table.seat;
-    tableHtml = `${fin ? `<div class="winline">★ ${esc(seatName(g.table.seat))} chốt hạ</div>` : `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}</div>`}
+    tableHtml = `${fin ? `<div class="winline">★ ${esc(seatName(g.table.seat))} ${g.settlement.instant ? 'tới trắng' : 'chốt hạ'}</div>` : `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}</div>`}
       <div class="cards-row ${n >= 9 ? 'n9' : n >= 6 ? 'n6' : ''}">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
-      ${g.straightChain ? `<span class="must">Chồng ${g.straightChain} cây</span>` : ''}`;
+      ${g.straightChain ? `<span class="must">Chồng ${g.straightChain} cây</span>` : fin && g.settlement.instant ? '<span class="must">Tứ quý 2</span>' : ''}`;
   } else {
     tableHtml = playing
       ? `<div class="empty"><b>${g.turn === me ? 'Bạn' : esc(seatName(g.turn))}</b> mở vòng${g.mustInclude != null ? `<br><span class="must">Phải có ${cardLabel(g.mustInclude)}</span>` : ''}</div>`
@@ -1480,7 +1482,7 @@ function board() {
   const offline = !SIM && !connected;
   const canPass = myTurn && !!g.table && !g.paused && !offline;
   const nLeft = g.hand.length;
-  const meta = sitout ? '' : !playing && g.settlement && g.settlement.winner === me ? '<b style="color:var(--gold)">★ Bạn về Nhất</b>' : `Bạn còn <b>${nLeft} lá</b>${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
+  const meta = sitout ? '' : !playing && g.settlement && g.settlement.winner === me ? `<b style="color:var(--gold)">★ Bạn ${winWord(g.settlement)}</b>` : `Bạn còn <b>${nLeft} lá</b>${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
 
   return `<div class="board ${playing ? '' : 'ended'}">
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}
@@ -1518,7 +1520,7 @@ function resultBar() {
   const present = S.slots.map((x, i) => (S.presentMask != null ? !!(S.presentMask & (1 << i)) : x.claimed && x.online));
   const chips = S.slots.map((x, i) => `<span class="rdm ${r[i] ? 'on' : ''} ${present[i] || x.watch ? '' : 'off'} ${x.watch ? 'watch' : ''} ${i === S.me ? 'me' : ''}">${r[i] ? '✓ ' : x.watch ? '👁 ' : ''}${esc(x.name)}</span>`).join('');
   const rb = readyBlock();
-  const head = st.winner != null ? `<b>★ ${esc(seatName(st.winner))}</b> về Nhất` : 'Ván hòa';
+  const head = st.winner != null ? `<b>★ ${esc(seatName(st.winner))}</b> ${winWord(st)}` : 'Ván hòa';
   return `<div class="resbar">
     <div class="r1"><span class="t">Ván ${S.gameNo} · ${head}</span><span class="mynet ${tone(myNet)}">${money(myNet)}</span><button class="lnk2" data-act="result">Chi tiết</button></div>
     <div class="r2">${chips}</div>
@@ -1546,7 +1548,7 @@ function settlementList(st, chops, active, key) {
       l.thoi.forEach((t) => add(l.seat, `Thối ${cardLabel(t.card)}`, -t.amount, `thối ${cardLabel(t.card)}`));
       if (rows.get(l.seat)) rows.get(l.seat).hand = l.hand;
     });
-    add(st.winner, 'Về Nhất, thu tiền bài', st.gain, 'về Nhất');
+    add(st.winner, st.instant ? 'Tới trắng (tứ quý 2), thu 13 lá mỗi người' : 'Về Nhất, thu tiền bài', st.gain, winWord(st));
   }
   (chops || []).forEach((c) => {
     const to = c.to != null ? c.to : c.by;
@@ -1578,7 +1580,9 @@ function seatNets(st, chops) {
   (chops || []).forEach((c) => { const to = c.to != null ? c.to : c.by; net[c.victim] -= c.amount; net[to] += c.amount; });
   return net;
 }
-const resultLine = (st) => (st.winner != null ? `<b>★ ${esc(seatName(st.winner))}</b> về Nhất` : 'Ván hòa · cả bàn kẹt 2, không ai trả tiền bài');
+const winWord = (st) => (st && st.instant ? 'tới trắng' : 'về Nhất'); // tới trắng = được chia tứ quý 2, thắng ngay
+const resultLine = (st) => (st.winner == null ? 'Ván hòa · cả bàn kẹt 2, không ai trả tiền bài'
+  : st.instant ? `<b>★ ${esc(seatName(st.winner))}</b> được chia tứ quý 2 · tới trắng, mỗi người thua 13 lá` : `<b>★ ${esc(seatName(st.winner))}</b> về Nhất`);
 
 function settlement() {
   const g = S.game, st = g.settlement;
@@ -1694,6 +1698,7 @@ function rulesSheet() {
       <li><b>Chặt sảnh, sám:</b> người bị chặn mất số cây cộng dồn trong vòng: 3 → 6 → 9… (sảnh 4 lá: 4 → 8 → 12…).</li>
       <li><b>Chặt đè:</b> người chặt sau cùng trong vòng ăn hết tiền các lần chặt trước.</li>
       <li><b>Tính tiền:</b> 10k mỗi lá còn lại; chưa đánh lá nào (cóng) ×2; còn 2 thì thối 2 (5 hoặc 10 cây). Không được về bằng 2.</li>
+      <li><b>Tới trắng:</b> ai được chia tứ quý 2 thắng luôn, ván kết thúc không cần đánh. Mỗi người còn lại thua 13 lá (130k, không tính cóng).</li>
       <li><b>Báo tới lượt:</b> bàn chuyển đỏ, rung và kêu "ting"; còn 5 giây thì nhắc lần nữa. Tắt âm hoặc bật báo khi ở app khác trong menu ⋯.</li>
       <li><b>Thời gian:</b> 20 giây mỗi lượt. Không có bài chặn thì tự bỏ sau 10 giây. Offline vẫn tính giờ, hết giờ là bỏ lượt.</li>
       <li><b>Chỗ ngồi:</b> bốc ngẫu nhiên ở ván đầu mỗi phiên, sau đó cứ ${E.SEAT_GAMES} ván bốc lại một lần (có thể trùng chỗ cũ). Lượt đi theo chỗ ngồi: người bên phải đánh tiếp.</li>
