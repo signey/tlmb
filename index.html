@@ -391,13 +391,60 @@
   @keyframes seatBar { to { transform: scaleX(0); } }
   .note-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 650;
     color: var(--gold); background: rgba(245,196,81,.12); border: 1px solid rgba(245,196,81,.35); margin: 4px 0 2px; }
+
+  /* ===== Dòng trạng thái ván trong khung chat ===== */
+  .chat-status { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px 8px 14px; margin: -4px 0 12px; border-radius: 14px;
+    background: rgba(0,0,0,.22); border: 1px solid var(--line); font-size: 14px; transition: background .25s, border-color .25s; }
+  .chat-status .tx2 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .chat-status .tx2 b { color: var(--ink); }
+  .chat-status [data-sec] { font-weight: 750; color: var(--muted); }
+  .chat-status .btn { min-height: 36px; padding: 0 14px; font-size: 14px; border-radius: 11px; white-space: nowrap; }
+  .chat-status.mine { background: linear-gradient(135deg, rgba(245,196,81,.24), rgba(245,196,81,.08)); border-color: rgba(245,196,81,.55); animation: pulseGold 1.6s ease-in-out infinite; }
+  .chat-status.mine .tx2 { color: var(--ink); } .chat-status.mine .tx2 b, .chat-status.mine [data-sec] { color: var(--gold); }
+  @keyframes pulseGold { 50% { box-shadow: 0 0 0 4px rgba(245,196,81,.14); } }
+  #chatLayer .ov { z-index: 16; }
+
+  /* ===== Lật bài khi hết ván ===== */
+  .opp.reveal { padding: 8px 6px 7px; }
+  .opp.reveal.win { border-color: rgba(245,196,81,.6); box-shadow: 0 0 0 3px rgba(245,196,81,.12), var(--sh-1); }
+  .opp .rv-net { font-size: 13px; font-weight: 800; margin-top: 2px; }
+  .opp .rv-cards { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 5px; padding-left: 15px; row-gap: 2px; }
+  .opp .rv-cards .card { --cw: 26px; --ch: 36px; font-size: 11px; padding: 2px 0 0 3px; border-radius: 4px; margin-left: -15px; box-shadow: -1px 1px 3px rgba(0,0,0,.35);
+    animation: flipIn .45s cubic-bezier(.2,.8,.2,1) both; }
+  .opp .rv-cards .card .p { display: none; }
+  .opp .rv-cards .card.two { box-shadow: 0 0 0 1.5px #ff7a7e, -1px 1px 3px rgba(0,0,0,.35); }
+  .opp.top .rv-cards { max-width: 200px; margin-left: auto; margin-right: auto; }
+  .board.ended { align-content: start; padding-top: 2px; }
+  .board.ended .fab { display: none; }
+  .opp .rv-tag { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  @keyframes flipIn { from { opacity: 0; transform: rotateY(90deg) translateY(-6px); } }
+  .table .winline { font-size: 13px; color: var(--gold); font-weight: 750; letter-spacing: .2px; }
+  .table.final .cards-row .card { box-shadow: 0 0 0 2px rgba(245,196,81,.75), 0 6px 16px rgba(0,0,0,.4); }
+
+  .resbar { margin: 6px 12px calc(10px + env(safe-area-inset-bottom)); padding: 10px 12px 12px; border-radius: 18px;
+    background: linear-gradient(165deg, #1d4133, #11281f); border: 1px solid rgba(255,255,255,.1); box-shadow: var(--sh-2); animation: rise .35s cubic-bezier(.2,.8,.2,1); }
+  .resbar .r1 { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .resbar .r1 .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .resbar .r1 .t b { color: var(--ink); }
+  .resbar .r1 .mynet { font-weight: 800; font-size: 16px; }
+  .resbar .lnk2 { color: var(--gold); font-weight: 650; font-size: 13px; padding: 6px 2px; white-space: nowrap; }
+  .resbar .r2 { display: flex; gap: 6px; margin: 8px 0 10px; }
+  .resbar .rdm { flex: 1; text-align: center; font-size: 12px; padding: 5px 2px; border-radius: 10px; background: rgba(0,0,0,.22); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .resbar .rdm.on { color: var(--ok); border-color: rgba(63,211,138,.45); background: rgba(63,211,138,.1); }
+  .resbar .rdm.off { opacity: .5; }
+  .resbar .rdm.me { font-weight: 750; }
+  .resbar .r3 { display: flex; gap: 8px; }
+  .resbar .r3 .btn { min-height: 50px; }
+  .status.end { min-height: 0; padding: 0; }
+  .resbar .note2 { font-size: 12px; color: var(--gold); text-align: center; margin: -4px 0 8px; }
 </style>
 </head>
 <body>
 <div id="app"></div>
+<div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261209a';
+import * as E from './engine.mjs?v=20261209b';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -517,7 +564,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209b'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -690,7 +737,7 @@ const T = await (SIM ? SimTransport : FB_CONFIG ? FirebaseTransport.bind(null, F
   later((st) => { onState(st); }),
   later((e) => e.code === 'OUTDATED' ? needUpdate(e.appV) : showToast(e.code === 'MUST_INCLUDE_3S' && S && S.game && S.game.mustInclude != null ? `Nước đầu phải có ${cardLabel(S.game.mustInclude)}` : e.message || ERRORS[e.code] || e.code, true)),
   later((c) => { connected = c; render(); }),
-  later((m) => { addChat(m.seat, m.text, m.at, m.fresh); render(); }),
+  later((m) => { addChat(m.seat, m.text, m.at, m.fresh); if (chatOpen) updateChatMsgs(m.seat === S.me); render(); }),
 );
 
 
@@ -804,6 +851,7 @@ function render() {
   const keepScroll = scroller ? { m: modal, y: scroller.scrollTop } : null;
   const before = snapshot();
   renderInner();
+  if (chatOpen) updateChatStatus();
   const sc2 = app.querySelector('.ov.top .panel');
   if (keepScroll && sc2 && keepScroll.m === modal) sc2.scrollTop = keepScroll.y;
   animateAfter(before);
@@ -815,13 +863,13 @@ function renderInner() {
   if (S.me < 0) html += slotPicker();
   else if (S.phase === 'lobby' || !S.game) html += lobby();
   else html += board();
-  if (S.me >= 0 && S.phase === 'roundEnd') html += settlement();
+  if (S.me >= 0 && S.phase === 'roundEnd' && modal === 'result') html += settlement();
   if (S.game && S.phase === 'playing' && S.game.paused) html += pauseOverlay();
   if (modal === 'ledger') html += ledgerModal();
   if (modal === 'review') html += reviewModal();
   if (modal === 'menu') html += menuSheet();
   if (modal === 'rules') html += rulesSheet();
-  if (modal === 'chat') html += chatSheet();
+
   if (seatAnn && S.game && S.gameNo === seatAnn.gameNo && S.me >= 0) html += seatAnnHtml();
   if (updateTo !== null) html += updateHtml();
   if (toast) html += `<div class="toast ${toast.err ? 'err' : ''}">${esc(toast.text)}</div>`;
@@ -881,7 +929,7 @@ function addChat(seat, text, at = Date.now(), fresh = true) {
   if (!fresh) return;
   bubbles.set(seat, { text, emo, at: Date.now() }); // tính giờ bong bóng theo đồng hồ máy này
   setTimeout(() => render(), bubMs(text) + 50);
-  if (seat !== (S && S.me) && modal !== 'chat') unread++;
+  if (seat !== (S && S.me) && !chatOpen) unread++;
 }
 function sendChat(text) {
   text = clampText(text);
@@ -898,21 +946,74 @@ function bubbleHtml(seat) {
   return `<div class="bub ${b.emo ? 'emo' : ''}" style="animation-delay:${-age}ms, ${life - 350 - age}ms"><span class="bt">${esc(b.text)}</span></div>`;
 }
 const hhmm = (t) => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-function chatSheet() {
+// ===== Khung chat: dựng một lần khi mở, sau đó chỉ cập nhật danh sách tin và dòng trạng thái =====
+// → ván bài cập nhật không làm mất chữ đang gõ, không đóng bàn phím, không cuộn lại danh sách.
+let chatOpen = false;
+const chatLayer = document.getElementById('chatLayer');
+function chatMsgsHtml() {
   // mốc giờ chỉ hiện khi cách tin trước > 5 phút; tên chỉ hiện ở tin đầu của một chuỗi cùng người
-  const msgs = chat.map((m, i) => {
+  return chat.map((m, i) => {
     const me = m.seat === S.me, prev = chat[i - 1];
     const gap = !prev || m.at - prev.at > 5 * 60e3;
     const showName = !me && (gap || prev.seat !== m.seat);
     return `${gap ? `<div class="day">${hhmm(m.at)}</div>` : ''}<div class="msg ${me ? 'me' : ''}">${showName ? `<div class="who">${esc(seatName(m.seat))}</div>` : ''}<div class="tx ${m.emo ? 'emo' : ''}">${esc(m.text)}</div></div>`;
-  }).join('');
-  return `<div class="ov top sheet" data-act="closeModal"><div class="panel chat-panel" data-stop>
+  }).join('') || '<p class="cap">Chưa có tin nào. Thả một biểu cảm đi!</p>';
+}
+// Dòng trạng thái ván: biết tới lượt mình mà không phải rời khung chat
+function chatStatusHtml() {
+  if (!S || S.me < 0) return { cls: '', html: '' };
+  const g = S.game, me = S.me;
+  const r = S.ready || [];
+  const readyBtn = r[me] ? `<button class="btn ok" data-act="unready">✓ Sẵn sàng</button>` : `<button class="btn primary" data-act="ready">Sẵn sàng</button>`;
+  const present = S.slots.filter((x, i) => S.presentMask != null ? S.presentMask & (1 << i) : x.claimed && x.online).length;
+  const nReady = r.filter(Boolean).length;
+  if (S.phase === 'lobby' || !g) return { cls: '', html: `<span class="tx2">Phòng chờ · <b>${nReady}/${present}</b> sẵn sàng</span>${present >= 2 ? readyBtn : ''}` };
+  if (S.phase === 'roundEnd') {
+    const st = g.settlement;
+    const win = st && st.winner != null ? `<b>${esc(seatName(st.winner))}</b> về Nhất` : 'Ván hòa';
+    return { cls: '', html: `<span class="tx2">Ván ${S.gameNo} xong · ${win} · ${nReady}/${present}</span>${readyBtn}` };
+  }
+  if (g.active && !g.active[me]) return { cls: '', html: `<span class="tx2">Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span>` };
+  if (g.turn === me) {
+    const why = g.autoPassAt ? ' · sắp tự bỏ' : !g.table ? ' · mở vòng' : '';
+    return { cls: 'mine', html: `<span class="tx2"><b>Tới lượt bạn</b>${why}</span><span data-sec></span><button class="btn primary" data-act="closeChat">Về bàn</button>` };
+  }
+  return { cls: '', html: `<span class="tx2">Lượt <b>${esc(seatName(g.turn))}</b>${!S.slots[g.turn].online ? ' · offline' : ''}</span><span data-sec></span>` };
+}
+function updateChatStatus() {
+  const el = chatLayer.querySelector('.chat-status');
+  if (!el) return;
+  const { cls, html } = chatStatusHtml();
+  if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+  el.className = `chat-status ${cls}`;
+  tickTimers();
+}
+function updateChatMsgs(forceBottom = false) {
+  const box = chatLayer.querySelector('.msgs');
+  if (!box) return;
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  box.innerHTML = chatMsgsHtml();
+  if (forceBottom || atBottom) box.scrollTop = box.scrollHeight; // đang ở cuối thì bám theo tin mới; đang đọc tin cũ thì để yên
+}
+function openChat() {
+  chatOpen = true; unread = 0;
+  chatLayer.innerHTML = `<div class="ov top sheet" data-act="closeChat"><div class="panel chat-panel" data-stop>
     <div class="grab"></div>
+    <div class="chat-status"></div>
     <div class="rx-row">${REACTS.map((e) => `<button class="rx" data-act="react" data-t="${e}">${e}</button>`).join('')}</div>
     <div class="ph-row">${PHRASES.map((p) => `<button class="ph" data-act="react" data-t="${esc(p)}">${esc(p)}</button>`).join('')}</div>
-    <div class="msgs">${msgs || '<p class="cap">Chưa có tin nào. Thả một biểu cảm đi!</p>'}</div>
-    <form class="chat-input" data-chat><input name="t" placeholder="Nhắn cả bàn…" maxlength="120" autocomplete="off"><button class="btn primary send" aria-label="Gửi">${icon('send')}</button></form>
+    <div class="msgs"></div>
+    <form class="chat-input" data-chat><input name="t" placeholder="Nhắn cả bàn…" maxlength="120" autocomplete="off" enterkeyhint="send"><button class="btn primary send" aria-label="Gửi">${icon('send')}</button></form>
   </div></div>`;
+  updateChatStatus();
+  updateChatMsgs(true);
+  requestAnimationFrame(() => updateChatMsgs(true)); // sau khi sheet có kích thước thật
+  render();
+}
+function closeChat() {
+  chatOpen = false;
+  chatLayer.innerHTML = '';
+  render();
 }
 
 function header() {
@@ -998,6 +1099,19 @@ function oppHtml(seat, pos) {
   if (g.active && !g.active[seat]) {
     return `<div class="opp ${pos} sitout">${bubbleHtml(seat)}<div class="nm">${esc(s.name)}</div><div class="cnt">Nghỉ ván này</div></div>`;
   }
+  if (S.phase === 'roundEnd' && g.hands) {
+    const st = g.settlement || {};
+    const net = seatNets(st, g.chops)[seat];
+    const left = g.hands[seat] || [];
+    const line = st.lines && st.lines.find((l) => l.seat === seat);
+    const tag = st.winner === seat ? '★ Về Nhất' : line && line.cong ? `${left.length} lá · cóng` : `${left.length} lá`;
+    return `<div class="opp ${pos} reveal ${st.winner === seat ? 'win' : ''}">${bubbleHtml(seat)}
+      <div class="nm">${esc(s.name)}</div>
+      <div class="rv-net ${tone(net)}">${money(net)}</div>
+      ${left.length ? `<div class="rv-cards">${left.map((c, k) => cardHtml(c, rankOf(c) === 12 ? 'two' : '').replace('class="card', `style="animation-delay:${k * 35}ms" class="card`)).join('')}</div>` : ''}
+      <div class="rv-tag">${tag}</div>
+    </div>`;
+  }
   const passed = g.passed.includes(seat);
   const isTurn = S.phase === 'playing' && g.turn === seat;
   const tag = !s.online ? '<span class="tag warn">Offline</span>' : passed ? '<span class="tag">Bỏ</span>' : '';
@@ -1025,7 +1139,8 @@ function board() {
   if (g.table) {
     const nm = COMBO_NAMES[g.table.combo.type];
     const n = g.table.combo.cards.length;
-    tableHtml = `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}</div>
+    const fin = S.phase === 'roundEnd' && g.settlement && g.settlement.winner === g.table.seat;
+    tableHtml = `${fin ? `<div class="winline">★ ${esc(seatName(g.table.seat))} chốt hạ</div>` : `<div class="who">${esc(seatName(g.table.seat))}${nm ? ` · ${nm}` : ''}</div>`}
       <div class="cards-row ${n >= 9 ? 'n9' : n >= 6 ? 'n6' : ''}">${g.table.combo.cards.map((c) => cardHtml(c)).join('')}</div>
       ${g.straightChain ? `<span class="must">Chồng ${g.straightChain} cây</span>` : ''}`;
   } else {
@@ -1038,7 +1153,7 @@ function board() {
   let status, statusCls = '';
   const sitout = g.active && !g.active[me];
   const bar = `<div class="bar"><div data-bar></div></div>`;
-  if (!playing) status = `<div class="line"><span>Ván đã kết thúc</span></div>`;
+  if (!playing) { status = ''; statusCls = 'end'; } // hết ván: thanh kết quả ở dưới đã đủ
   else if (sitout) status = `<div class="line"><span>Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span></div>${bar}`;
   else if (myTurn) {
     statusCls = 'mine';
@@ -1064,23 +1179,40 @@ function board() {
   const handHtml = hand.map((c) => cardBtn(c, `${selected.has(c) ? 'sel' : ''} ${hintCards.has(c) && !selected.has(c) ? 'hint' : ''}`)).join('');
   const canPass = myTurn && !!g.table && !g.paused;
   const nLeft = g.hand.length;
-  const meta = sitout ? '' : `Bạn còn <b>${nLeft} lá</b>${sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
+  const meta = sitout ? '' : `Bạn còn <b>${nLeft} lá</b>${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
 
-  return `<div class="board">
+  return `<div class="board ${playing ? '' : 'ended'}">
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}
-      <div class="table tap" data-act="review">${tableHtml}</div>
+      <div class="table tap ${S.phase === 'roundEnd' ? 'final' : ''}" data-act="review">${tableHtml}</div>
       ${oppHtml(right, 'right')}
       <button class="fab" data-act="chat" aria-label="Chat">${icon('chat')}${unread ? `<span class="n">${unread}</span>` : ''}</button>
     </div>
     <div class="status ${statusCls}">${status}</div>
-    <div class="sugg">${sugg}</div>
+    ${playing ? `<div class="sugg">${sugg}</div>` : ''}
     <div class="hand">${bubbleHtml(me)}${handHtml}</div>
     <div class="hand-meta ${nLeft <= 2 && playing ? 'low' : ''}">${meta}</div>
-    <div class="actions">
+    ${S.phase === 'roundEnd' ? resultBar() : `<div class="actions">
       <button class="btn" data-act="sort">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
       <button class="btn" data-act="pass" ${canPass ? '' : 'disabled'}>Bỏ lượt</button>
       <button class="btn primary" data-act="play" ${exact ? '' : 'disabled'}>Đánh${exact ? ` · ${exact.cards.length} lá` : ''}</button>
-    </div>`;
+    </div>`}`;
+}
+
+// Hết ván: thanh kết quả gọn ở đáy để cả bàn vẫn xem được bài vừa lật. "Chi tiết" mở bảng đầy đủ.
+function resultBar() {
+  const g = S.game, st = g.settlement || {};
+  const myNet = seatNets(st, g.chops)[S.me];
+  const r = S.ready || [];
+  const present = S.slots.map((x, i) => (S.presentMask != null ? !!(S.presentMask & (1 << i)) : x.claimed && x.online));
+  const chips = S.slots.map((x, i) => `<span class="rdm ${r[i] ? 'on' : ''} ${present[i] ? '' : 'off'} ${i === S.me ? 'me' : ''}">${r[i] ? '✓ ' : ''}${esc(x.name)}</span>`).join('');
+  const rb = readyBlock();
+  const head = st.winner != null ? `<b>★ ${esc(seatName(st.winner))}</b> về Nhất` : 'Ván hòa';
+  return `<div class="resbar">
+    <div class="r1"><span class="t">Ván ${S.gameNo} · ${head}</span><span class="mynet ${tone(myNet)}">${money(myNet)}</span><button class="lnk2" data-act="result">Chi tiết</button></div>
+    <div class="r2">${chips}</div>
+    ${S.gamesUntilReseat === 0 ? '<div class="note2">↻ Ván sau bốc lại chỗ ngồi</div>' : ''}
+    <div class="r3">${chatBtn()}${rb.btn.replace('style="flex:2"', 'style="flex:1"')}</div>
+  </div>`;
 }
 
 function pauseOverlay() {
@@ -1128,14 +1260,20 @@ function settlementList(st, chops, active, key) {
     </div>`;
   }).join('')}</div>`;
 }
+function seatNets(st, chops) {
+  const net = [0, 0, 0, 0];
+  if (st && st.winner != null) { st.lines.forEach((l) => { net[l.seat] -= l.total; }); net[st.winner] += st.gain; }
+  (chops || []).forEach((c) => { const to = c.to != null ? c.to : c.by; net[c.victim] -= c.amount; net[to] += c.amount; });
+  return net;
+}
 const resultLine = (st) => (st.winner != null ? `<b>★ ${esc(seatName(st.winner))}</b> về Nhất` : 'Ván hòa · cả bàn kẹt 2, không ai trả tiền bài');
 
 function settlement() {
   const g = S.game, st = g.settlement;
   if (!st) return '';
   const rb = readyBlock();
-  return `<div class="ov"><div class="panel">
-    <div class="phead"><div><h2>Kết thúc ván ${S.gameNo}</h2><p class="subt">${resultLine(st)}</p></div></div>
+  return `<div class="ov top" data-act="closeModal"><div class="panel" data-stop>
+    <div class="phead sticky"><div><h2>Kết thúc ván ${S.gameNo}</h2><p class="subt">${resultLine(st)}</p></div><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     ${settlementList(st, g.chops, g.active, `s${S.gameNo}`)}
     <h3>Ván sau</h3>
     ${S.gamesUntilReseat === 0 ? `<div style="text-align:center"><span class="note-chip">↻ Ván sau bốc lại chỗ ngồi</span></div>` : ''}
@@ -1258,9 +1396,9 @@ function tickTimers() {
   const remain = auto ? Math.max(0, g.autoPassAt - now()) : g.paused ? (g.pauseRemain ? g.pauseRemain.turn : 0) : Math.max(0, g.turnExpiresAt - now());
   const total = auto ? E.AUTOPASS_MS : E.TURN_MS;
   const pct = Math.min(100, (remain / total) * 100);
-  app.querySelectorAll('[data-sec]').forEach((el) => (el.textContent = `${Math.ceil(remain / 1000)}s`));
-  app.querySelectorAll('[data-bar]').forEach((el) => { el.style.width = pct + '%'; el.classList.toggle('low', remain < 5000); });
-  app.querySelectorAll('[data-ring]').forEach((el) => (el.style.width = pct + '%'));
+  document.querySelectorAll('[data-sec]').forEach((el) => (el.textContent = `${Math.ceil(remain / 1000)}s`));
+  document.querySelectorAll('[data-bar]').forEach((el) => { el.style.width = pct + '%'; el.classList.toggle('low', remain < 5000); });
+  document.querySelectorAll('[data-ring]').forEach((el) => (el.style.width = pct + '%'));
 }
 setInterval(tickTimers, 200);
 
@@ -1271,7 +1409,8 @@ function shareRoom() {
 }
 
 // ================= EVENTS =================
-app.addEventListener('click', (e) => {
+document.addEventListener('click', (e) => {
+  if (!app.contains(e.target) && !chatLayer.contains(e.target)) return;
   const cardEl = e.target.closest('.hand .card');
   if (cardEl && dragSuppressClick) { dragSuppressClick = false; return; }
   if (cardEl) {
@@ -1281,7 +1420,7 @@ app.addEventListener('click', (e) => {
   }
   const el = e.target.closest('[data-act]');
   if (!el) return;
-  if (el.dataset.act === 'closeModal' && el.classList.contains('ov') && e.target.closest('[data-stop]')) return;
+  if (['closeModal', 'closeChat'].includes(el.dataset.act) && el.classList.contains('ov') && e.target.closest('[data-stop]')) return;
   const i = Number(el.dataset.i);
   switch (el.dataset.act) {
     case 'claim':
@@ -1299,10 +1438,12 @@ app.addEventListener('click', (e) => {
     case 'sort': sortMode = sortMode === 'rank' ? 'suit' : 'rank'; render(); break;
     case 'review': modal = 'review'; render(); break;
     case 'menu': modal = 'menu'; render(); break;
+    case 'result': modal = 'result'; render(); break;
     case 'reloadFresh': reloadFresh(); break;
     case 'closeSeat': seatAnn = null; clearTimeout(seatAnnTimer); render(); break;
-    case 'chat': modal = 'chat'; unread = 0; render(); { const m = app.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight; } break;
-    case 'react': modal = null; sendChat(el.dataset.t); render(); break;
+    case 'chat': openChat(); break;
+    case 'closeChat': closeChat(); break;
+    case 'react': closeChat(); sendChat(el.dataset.t); break;
     case 'rules': modal = 'rules'; render(); break;
     case 'share': shareRoom(); break;
     case 'toggleRow': openRows.set(el.dataset.k, el.dataset.open !== '1'); render(); break;
@@ -1370,14 +1511,13 @@ const endDrag = (e) => {
 app.addEventListener('pointerup', endDrag);
 app.addEventListener('pointercancel', (e) => { if (drag && drag.active) { drag.idx = null; } endDrag(e); });
 
-app.addEventListener('submit', (e) => {
+chatLayer.addEventListener('submit', (e) => {
   if (!e.target.matches('[data-chat]')) return;
   e.preventDefault();
   const t = e.target.t.value.trim();
   if (!t) return;
-  sendChat(t); e.target.t.value = ''; render();
-  const m = app.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight;
-  const inp = app.querySelector('.chat-input input'); if (inp) inp.focus();
+  sendChat(t); e.target.t.value = '';
+  e.target.t.focus(); // giữ bàn phím để gõ tiếp
 });
 app.addEventListener('change', (e) => {
   if (e.target.dataset.act === 'simfollow') { T.sim.follow = e.target.checked; if (T.sim.follow && T.sim.sm.game) T.sim.seat = T.sim.sm.game.turn; T.sim.emit(); }
