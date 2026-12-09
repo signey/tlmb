@@ -301,12 +301,13 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261209c';
+export const APP_V = '20261209e';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
 export const SEAT_GAMES = 20; // xáo chỗ ngồi ở ván đầu mỗi phiên, rồi cứ 20 ván một lần
 export const SEAT_ANNOUNCE_MS = 4000; // cộng thêm vào lượt đầu của ván đổi chỗ, để mọi người kịp xem thông báo
+export const DEAL_ANIM_MS = 2200; // hiệu ứng xào + chia bài đầu ván → cộng vào lượt đầu cho công bằng
 
 // Trạng thái: lobby → playing → roundEnd → playing …  (pause là cờ trong playing)
 export class RoomStateMachine {
@@ -420,6 +421,7 @@ export class RoomStateMachine {
     this.slots.forEach((s, i) => {
       if (i !== seat && s.token === token) s.token = null;
     });
+    if (sl.token !== token) sl.watch = false; // người mới nhận ghế: mặc định là chơi
     sl.token = token;
     this.bump();
     return { ok: true, seat };
@@ -437,6 +439,7 @@ export class RoomStateMachine {
     if (this.phase === 'playing') return this.err('NOT_PLAYING');
     this.slots[seat].token = null;
     this.slots[seat].online = false;
+    this.slots[seat].watch = false;
     this.ready[seat] = false;
     this.bump();
     return { ok: true };
@@ -476,8 +479,18 @@ export class RoomStateMachine {
     return this.slots.every((s) => s.token && s.online);
   }
   // Bitmask những người đang có mặt (đã chọn slot + online) — ván tới sẽ gồm đúng những người này.
+  // Người chơi ván tới = đã chọn slot + online + không chọn "chỉ xem"
   presentMask() {
-    return this.slots.reduce((m, s, i) => (s.token && s.online ? m | (1 << i) : m), 0);
+    return this.slots.reduce((m, s, i) => (s.token && s.online && !s.watch ? m | (1 << i) : m), 0);
+  }
+  // Chỉ xem: không được chia bài, không tính tiền; giữ qua các ván tới khi bấm "Vào chơi".
+  // Đổi lúc đang chơi thì áp dụng từ ván sau. Ai đã bấm sẵn sàng phải bấm lại (nhóm người chơi đã đổi).
+  setWatch(seat, on) {
+    if (!(seat >= 0 && seat < SEATS)) return this.err('NOT_SEATED');
+    this.slots[seat].watch = !!on;
+    if (this.phase !== 'playing') this.ready[seat] = false;
+    this.bump({ kind: 'info', seat, text: on ? `${this.name(seat)} chỉ xem` : `${this.name(seat)} vào chơi lại` });
+    return { ok: true };
   }
   // ready[i] = mask nhóm người mà người i đồng ý chơi cùng ("Bắt đầu không có …").
   // Có người vào/ra thì mask đổi → mọi người phải xác nhận lại.
@@ -564,7 +577,8 @@ export class RoomStateMachine {
     const absent = [0, 1, 2, 3].filter((i) => !active[i]).map((i) => this.name(i));
     this.bump({ kind: 'start', seat: opener, text: `Ván ${this.gameNo}: ${this.name(opener)} đi trước${firstGame ? ` (có ${cardLabel(mustInclude)})` : ''}${absent.length ? ` · không có ${absent.join(', ')}` : ''}` });
     this.startTurn(now);
-    if (reseated) this.game.turnExpiresAt += SEAT_ANNOUNCE_MS; // lượt đầu dài thêm để xem thông báo đổi chỗ
+    this.game.turnExpiresAt += DEAL_ANIM_MS; // lượt đầu dài thêm thời gian hiệu ứng chia bài
+    if (reseated) this.game.turnExpiresAt += SEAT_ANNOUNCE_MS; // và thời gian xem thông báo đổi chỗ
     return { ok: true };
   }
 
@@ -777,7 +791,7 @@ export class RoomStateMachine {
       ready: this.readyOk(),
       presentMask: this.presentMask(),
       nextOpener: this.phase === 'playing' ? null : this.nextOpener(),
-      slots: this.slots.map((s) => ({ name: s.name, claimed: !!s.token, online: s.online })),
+      slots: this.slots.map((s) => ({ name: s.name, claimed: !!s.token, online: s.online, watch: !!s.watch })),
       seatOrder: this.order(),
       seatPicked: !!this.seatOrder,
       gamesUntilReseat: this.gamesUntilReseat(),
