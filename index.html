@@ -521,7 +521,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261209e';
+import * as E from './engine.mjs?v=20261209f';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -740,7 +740,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209e'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209f'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1158,8 +1158,8 @@ function renderInner() {
   if (toast) html += `<div class="toast ${toast.err ? 'err' : ''}">${esc(toast.text)}</div>`;
   app.innerHTML = html;
   calmEnd();
+  tickTimers(); // trước sizeMat(): sizeMat đo kích thước, nếu đồng hồ chưa đặt thì thanh thời gian chạy hiệu ứng từ 100% xuống
   sizeMat();
-  tickTimers();
 }
 
 function simBar() {
@@ -1418,7 +1418,7 @@ function oppHtml(seat, pos) {
   return `<div class="opp ${pos} ${isTurn ? 'turn' : ''}" data-seat="${seat}">${tag}${bubbleHtml(seat)}
     <div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}</div>
     <div class="cnt ${n <= 2 && S.phase === 'playing' ? 'low' : ''}"><span class="back"></span>${n} lá</div>
-    ${isTurn ? '<div class="ring" data-ring style="width:100%"></div>' : ''}
+    ${isTurn ? `<div class="ring" data-ring style="width:${timerNow().pct}%"></div>` : ''}
   </div>`;
 }
 
@@ -1451,18 +1451,18 @@ function board() {
   // dòng trạng thái: một dòng, chi tiết đủ hiểu
   let status, statusCls = '';
   const sitout = g.active && !g.active[me];
-  const bar = `<div class="bar"><div data-bar></div></div>`;
+  const bar = barHtml();
   if (!playing) { status = ''; statusCls = 'end'; } // hết ván: thanh kết quả ở dưới đã đủ
-  else if (!SIM && !connected) { statusCls = 'offline'; status = `<div class="line"><span>Mất kết nối · đang kết nối lại…</span><span data-sec></span></div>${bar}`; }
-  else if (sitout) status = `<div class="line"><span>${S.slots[me].watch ? 'Đang xem' : 'Bạn nghỉ ván này'} · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span></div>${bar}`;
+  else if (!SIM && !connected) { statusCls = 'offline'; status = `<div class="line"><span>Mất kết nối · đang kết nối lại…</span>${secHtml()}</div>${bar}`; }
+  else if (sitout) status = `<div class="line"><span>${S.slots[me].watch ? 'Đang xem' : 'Bạn nghỉ ván này'} · lượt <b>${esc(seatName(g.turn))}</b></span>${secHtml()}</div>${bar}`;
   else if (myTurn) {
     statusCls = 'mine';
     const why = !g.autoPassAt ? (g.table ? '' : ' · mở vòng')
       : g.table ? ' <span class="sub">· không có bài chặn, sắp tự bỏ</span>' : ' <span class="sub">· chỉ còn 2, sắp tự nhường</span>';
-    status = `<div class="line"><span><b>Lượt của bạn</b>${why}</span><span data-sec></span></div>${bar}`;
+    status = `<div class="line"><span><b>Lượt của bạn</b>${why}</span>${secHtml()}</div>${bar}`;
   } else {
     const off = !S.slots[g.turn].online;
-    status = `<div class="line"><span>Chờ <b>${esc(seatName(g.turn))}</b>${off ? '<span class="off">· offline</span>' : ''}</span><span data-sec></span></div>${bar}`;
+    status = `<div class="line"><span>Chờ <b>${esc(seatName(g.turn))}</b>${off ? '<span class="off">· offline</span>' : ''}</span>${secHtml()}</div>${bar}`;
   }
 
   // gợi ý: chỉ hiện khi tới lượt và có nước đi; có lá đang chọn thì thêm nút bỏ chọn
@@ -1704,14 +1704,22 @@ function rulesSheet() {
 }
 
 // timer cập nhật mỗi 200ms không render lại toàn trang
+// Thời gian còn lại của lượt: dùng chung cho đồng hồ chạy và lúc vẽ HTML.
+// Vẽ sẵn đúng độ dài → mỗi lần vẽ lại (chọn bài, có người vào lại…) thanh thời gian không nhảy về đầy rồi tụt lại.
+function timerNow() {
+  const g = S && S.game;
+  if (!g || S.phase !== 'playing') return { remain: 0, pct: 0, auto: false };
+  // đang chờ tự bỏ lượt: đồng hồ đếm theo mốc tự bỏ (10s) thay vì cả lượt
+  const auto = !!(g.autoPassAt && !g.paused);
+  const remain = auto ? Math.max(0, g.autoPassAt - now()) : g.paused ? (g.pauseRemain ? g.pauseRemain.turn : 0) : Math.max(0, g.turnExpiresAt - now());
+  return { remain, pct: Math.min(100, (remain / (auto ? E.AUTOPASS_MS : E.TURN_MS)) * 100), auto };
+}
+const secHtml = () => `<span data-sec>${Math.ceil(timerNow().remain / 1000)}s</span>`;
+const barHtml = () => { const t = timerNow(); return `<div class="bar"><div data-bar class="${t.remain < 5000 ? 'low' : ''}" style="width:${t.pct}%"></div></div>`; };
 function tickTimers() {
   const g = S && S.game;
   if (!g || S.phase !== 'playing') return;
-  // đang chờ tự bỏ lượt: đồng hồ đếm theo mốc tự bỏ (10s) thay vì cả lượt
-  const auto = g.autoPassAt && !g.paused;
-  const remain = auto ? Math.max(0, g.autoPassAt - now()) : g.paused ? (g.pauseRemain ? g.pauseRemain.turn : 0) : Math.max(0, g.turnExpiresAt - now());
-  const total = auto ? E.AUTOPASS_MS : E.TURN_MS;
-  const pct = Math.min(100, (remain / total) * 100);
+  const { remain, pct, auto } = timerNow();
   document.querySelectorAll('[data-sec]').forEach((el) => (el.textContent = `${Math.ceil(remain / 1000)}s`));
   document.querySelectorAll('[data-bar]').forEach((el) => { el.style.width = pct + '%'; el.classList.toggle('low', remain < 5000); });
   app.classList.toggle('turn-low', remain < 5000);
