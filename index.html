@@ -437,6 +437,42 @@
   .resbar .r3 .btn { min-height: 50px; }
   .status.end { min-height: 0; padding: 0; }
   .resbar .note2 { font-size: 12px; color: var(--gold); text-align: center; margin: -4px 0 8px; }
+
+  /* ===== Tới lượt mình: mặt bàn chuyển đỏ rượu vang (lớp phủ mờ dần, không đổi bố cục) ===== */
+  #app { isolation: isolate; }
+  #app::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .7s ease;
+    background:
+      radial-gradient(120% 70% at 50% 38%, rgba(214,58,72,.42) 0%, rgba(214,58,72,0) 62%),
+      radial-gradient(80% 50% at 100% 0%, rgba(245,196,81,.07), transparent 70%),
+      linear-gradient(180deg, #3b1117 0%, #2a0a0f 45%, #13050a 100%); }
+  #app.turn-me::before { opacity: 1; }
+  #app.turn-me.turn-low::before { animation: hurry .9s ease-in-out infinite; }
+  @keyframes hurry { 50% { opacity: .72; } }
+  #app.turn-me .opp, #app.turn-me .pill, #app.turn-me .ibtn, #app.turn-me .chip, #app.turn-me .actions .btn:not(.primary) { border-color: rgba(255,255,255,.12); }
+  #app.turn-me .bar > div.low { background: linear-gradient(90deg, #ffd1d1, #fff); }
+  #app.turn-me .status.mine .line [data-sec] { color: #fff; }
+
+  /* khung chat khi tới lượt: đỏ như mặt bàn, có thanh thời gian, còn 5 giây thì số to */
+  .chat-status { position: relative; overflow: hidden; }
+  .chat-status .cs-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0,0,0,.25); }
+  .chat-status .cs-bar > div { height: 100%; background: linear-gradient(90deg, #ffb3b9, #fff); transition: width .2s linear; }
+  .chat-status.mine { background: linear-gradient(135deg, rgba(214,58,72,.42), rgba(150,30,45,.22)); border-color: rgba(255,130,140,.65);
+    animation: pulseRed 1.6s ease-in-out infinite; }
+  .chat-status.mine .tx2, .chat-status.mine .tx2 b, .chat-status.mine [data-sec] { color: #fff; }
+  .chat-status.mine.low [data-sec] { font-size: 22px; font-weight: 850; }
+  .chat-status.mine.low { animation-duration: .8s; }
+  @keyframes pulseRed { 50% { box-shadow: 0 0 0 4px rgba(214,58,72,.22); } }
+  .chat-panel.mine { border-top-color: rgba(255,130,140,.75); box-shadow: 0 -10px 40px rgba(214,58,72,.45), var(--sh-2); }
+
+  /* đang gửi / mất mạng / công tắc trong menu */
+  .btn.busy { opacity: .75; pointer-events: none; }
+  .btn.busy::after { content: ''; display: inline-block; width: 14px; height: 14px; margin-left: 8px; vertical-align: -2px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .status.offline .line span:first-child { color: #ffb4b4; }
+  .mi .sw { margin-left: auto; width: 44px; height: 26px; border-radius: 13px; background: rgba(255,255,255,.14); position: relative; flex: none; transition: background .2s; }
+  .mi .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .mi .sw.on { background: var(--ok); } .mi .sw.on::after { transform: translateX(18px); }
 </style>
 </head>
 <body>
@@ -444,7 +480,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261209b';
+import * as E from './engine.mjs?v=20261209c';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -564,7 +600,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209b'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209c'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -673,7 +709,9 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const chat = (seat, text) => D.push(chatRef, { s: seat, u: uid, t: text, at: D.serverTimestamp() })
     .catch((e) => onError({ message: chatDenied || /permission/i.test(e.message) ? 'Chat chưa được bật trong Firebase Rules' : 'Không gửi được tin' }));
 
-  return { send: (msg) => { run(msg); }, chat };
+  // Quay lại app sau khi tắt màn hình / chuyển app: nối lại ngay, cập nhật online và vẽ lại
+  const wake = () => { try { D.goOnline(db); } catch {} syncPresence(); emit(); };
+  return { send: (msg) => run(msg), chat, wake };
 }
 
 // Mô phỏng: chạy RoomStateMachine ngay trong trang, 4 slot ảo, đổi góc nhìn bằng thanh trên cùng.
@@ -725,6 +763,72 @@ let drag = null, dragSuppressClick = false, renderPending = false;
 let modal = null;           // 'ledger' | 'review' | 'menu' | 'rules' | null
 let toast = null, toastTimer = null;
 let lastV = -1, lastTurnMine = false;
+let pending = null;          // 'play' | 'pass' | 'ready' đang chờ máy chủ xác nhận
+
+// ===== Cảnh báo tới lượt theo tầng: màu bàn → rung + âm "ting" → nhắc lần 2 khi còn 5s → báo khi đang ở app khác =====
+const prefGet = (k, d) => { try { const v = storage() && storage().getItem('tlmb:' + k); return v == null ? d : v === '1'; } catch { return d; } };
+const prefSet = (k, v) => { try { storage() && storage().setItem('tlmb:' + k, v ? '1' : '0'); } catch {} };
+let soundOn = prefGet('sound', true), notifyOn = prefGet('notify', false);
+let audioCtx = null;
+function unlockAudio() { // trình duyệt chỉ cho phát âm thanh sau lần chạm đầu tiên
+  try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch {}
+}
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+function ting(times = 1) {
+  if (!soundOn || !audioCtx || audioCtx.state !== 'running') return;
+  const t0 = audioCtx.currentTime;
+  for (let k = 0; k < times; k++) {
+    const t = t0 + k * 0.2, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(1320, t); o.frequency.exponentialRampToValueAtTime(880, t + 0.16);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.26);
+  }
+  window.__tings = (window.__tings || 0) + times; // cho bài test
+}
+const buzz = (p) => { window.__buzz = (window.__buzz || []).concat([p]); try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+// Thông báo hệ thống khi đang ở app khác (Android/máy tính; cần người chơi cho phép). sw.js chỉ để hiện thông báo, không cache gì.
+let swReg = null;
+async function ensureSW() {
+  if (swReg || !('serviceWorker' in navigator) || SIM) return swReg;
+  try { swReg = await navigator.serviceWorker.register('./sw.js'); } catch {}
+  return swReg;
+}
+const canNotify = () => 'Notification' in window && 'serviceWorker' in navigator && !SIM;
+async function notifyTurn(text) {
+  if (!notifyOn || !canNotify() || Notification.permission !== 'granted' || !document.hidden) return;
+  const reg = await ensureSW();
+  try { reg && reg.showNotification('Tới lượt bạn!', { body: text, tag: 'tlmb-turn', renotify: true, vibrate: [120, 60, 120] }); } catch {}
+}
+async function clearTurnNotice() {
+  try { if (swReg) (await swReg.getNotifications({ tag: 'tlmb-turn' })).forEach((n) => n.close()); } catch {}
+}
+// Tên tab nhấp nháy khi đang ở tab/app khác
+const baseTitle = document.title;
+let titleTimer = null;
+function titleAlert(on) {
+  if (on && !titleTimer) { let k = 1; document.title = '🔴 Tới lượt bạn!'; titleTimer = setInterval(() => { document.title = k++ % 2 ? baseTitle : '🔴 Tới lượt bạn!'; }, 900); }
+  else if (!on && titleTimer) { clearInterval(titleTimer); titleTimer = null; document.title = baseTitle; }
+}
+let remindedFor = null; // nhắc lần 2 mỗi lượt một lần
+// Giữ màn hình sáng khi đã vào phòng (tránh điện thoại tự tắt màn hình → rớt mạng → bị tính offline)
+let wakeLock = null;
+async function keepAwake() {
+  if (!('wakeLock' in navigator) || document.hidden || !S || S.me < 0 || wakeLock) return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { titleAlert(false); clearTurnNotice(); keepAwake(); try { T.wake && T.wake(); } catch {} /* T có thể chưa khởi tạo xong */ }
+  else if (lastTurnMine) titleAlert(true);
+});
+// Gửi thao tác: nút hiện "đang gửi" tới khi máy chủ xác nhận (chống bấm hai lần)
+function sendAct(kind, msg) {
+  if (pending) return;
+  pending = kind; render();
+  const done = () => { if (pending === kind) { pending = null; render(); } };
+  Promise.resolve(T.send(msg)).then(done, done);
+  setTimeout(done, 8000);
+}
+
 
 const app = document.getElementById('app');
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -750,8 +854,13 @@ function onState(st) {
     const hand = new Set(g.hand);
     selected = new Set([...selected].filter((c) => hand.has(c)));
     const mine = st.phase === 'playing' && g.turn === st.me;
-    if (mine && !lastTurnMine && navigator.vibrate) navigator.vibrate(60);
+    if (mine && !lastTurnMine) {
+      buzz(70); ting(1);
+      if (document.hidden) { titleAlert(true); notifyTurn(`Ván ${st.gameNo} · còn ${Math.round(E.TURN_MS / 1000)} giây`); }
+    }
+    if (!mine && lastTurnMine) { titleAlert(false); clearTurnNotice(); }
     lastTurnMine = mine;
+    keepAwake();
     if (prev && prev.gameNo !== st.gameNo) { selected.clear(); if (sortMode === 'custom') sortMode = 'rank'; handOrder = []; }
     if (prev && prev.gameNo !== st.gameNo && g.reseated && st.phase === 'playing' && st.me >= 0) showSeatAnn(st.gameNo);
     if (!prev || prev.gameNo !== st.gameNo) loadOrder();
@@ -858,6 +967,8 @@ function render() {
 }
 
 function renderInner() {
+  const g0 = S && S.game;
+  app.classList.toggle('turn-me', !!(S && g0 && S.phase === 'playing' && S.me >= 0 && g0.turn === S.me && !(g0.active && !g0.active[S.me])));
   if (!S) { app.innerHTML = `<div class="ov"><div class="panel"><h2>Đang kết nối…</h2></div></div>`; return; }
   let html = simBar() + header();
   if (S.me < 0) html += slotPicker();
@@ -898,6 +1009,7 @@ const ICON = {
   user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   chat: '<path d="M4 12a8 7 0 1 1 3.2 5.6L4 19l1-3.4A6.6 6.6 0 0 1 4 12z"/>',
   send: '<path d="M4 12l16-7-6 16-2.5-6.5z"/><path d="M11.5 14.5L20 5"/>',
 };
@@ -976,7 +1088,7 @@ function chatStatusHtml() {
   if (g.active && !g.active[me]) return { cls: '', html: `<span class="tx2">Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span>` };
   if (g.turn === me) {
     const why = g.autoPassAt ? ' · sắp tự bỏ' : !g.table ? ' · mở vòng' : '';
-    return { cls: 'mine', html: `<span class="tx2"><b>Tới lượt bạn</b>${why}</span><span data-sec></span><button class="btn primary" data-act="closeChat">Về bàn</button>` };
+    return { cls: 'mine', html: `<span class="tx2"><b>Tới lượt bạn</b>${why}</span><span data-sec></span><button class="btn primary" data-act="closeChat">Về bàn</button><div class="cs-bar"><div data-bar></div></div>` };
   }
   return { cls: '', html: `<span class="tx2">Lượt <b>${esc(seatName(g.turn))}</b>${!S.slots[g.turn].online ? ' · offline' : ''}</span><span data-sec></span>` };
 }
@@ -986,6 +1098,7 @@ function updateChatStatus() {
   const { cls, html } = chatStatusHtml();
   if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   el.className = `chat-status ${cls}`;
+  const panel = chatLayer.querySelector('.chat-panel'); if (panel) panel.classList.toggle('mine', cls === 'mine');
   tickTimers();
 }
 function updateChatMsgs(forceBottom = false) {
@@ -1055,18 +1168,20 @@ function readyBlock() {
   const absent = S.slots.filter((_, i) => !present[i]).map((s) => s.name);
   const chips = S.slots.map((s, i) => {
     const st = !present[i] ? 'Vắng' : r[i] ? 'Sẵn sàng' : 'Chưa';
-    return `<div class="rd ${r[i] ? 'on' : ''} ${present[i] ? '' : 'off'} ${i === S.me ? 'me' : ''}">${esc(s.name)}<span class="st">${r[i] ? '✓ ' : ''}${st}</span></div>`;
+    return `<div class="rd ${r[i] ? 'on' : ''} ${present[i] ? '' : 'off'} ${i === S.me ? 'me' : ''}">${esc(s.name)}<span class="st">${st}</span></div>`;
   }).join('');
   const op = S.nextOpener;
   const opener = op != null ? `<b>${esc(seatName(op))}</b> đi trước` : `Ai có <b>3♠</b> đi trước`;
   const label = absent.length ? `Bắt đầu, thiếu ${absent.join(', ')}` : 'Sẵn sàng';
   const badge = `<span class="badge">${n}/${nPresent}</span>`;
   const mine = !!r[S.me];
-  const btn = nPresent < 2
+  const btn = !SIM && !connected
+    ? `<button class="btn" style="flex:2" disabled>Đang kết nối lại…</button>`
+    : nPresent < 2
     ? `<button class="btn" style="flex:2" disabled>Chờ thêm người</button>`
     : mine
-      ? `<button class="btn ok" data-act="unready" style="flex:2">✓ Đã sẵn sàng${badge}</button>`
-      : `<button class="btn primary" data-act="ready" style="flex:2">${esc(label)}${badge}</button>`;
+      ? `<button class="btn ok ${pending === 'ready' ? 'busy' : ''}" data-act="unready" style="flex:2">✓ Đã sẵn sàng${badge}</button>`
+      : `<button class="btn primary ${pending === 'ready' ? 'busy' : ''}" data-act="ready" style="flex:2">${esc(label)}${badge}</button>`;
   return {
     chips: `<div class="ready-list">${chips}</div>`,
     cap: `<p class="cap">${opener} · <button class="lnk" data-act="rules">Luật chơi</button></p>`,
@@ -1154,6 +1269,7 @@ function board() {
   const sitout = g.active && !g.active[me];
   const bar = `<div class="bar"><div data-bar></div></div>`;
   if (!playing) { status = ''; statusCls = 'end'; } // hết ván: thanh kết quả ở dưới đã đủ
+  else if (!SIM && !connected) { statusCls = 'offline'; status = `<div class="line"><span>Mất kết nối · đang kết nối lại…</span><span data-sec></span></div>${bar}`; }
   else if (sitout) status = `<div class="line"><span>Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span></div>${bar}`;
   else if (myTurn) {
     statusCls = 'mine';
@@ -1177,7 +1293,8 @@ function board() {
 
   const hand = orderedHand(g.hand);
   const handHtml = hand.map((c) => cardBtn(c, `${selected.has(c) ? 'sel' : ''} ${hintCards.has(c) && !selected.has(c) ? 'hint' : ''}`)).join('');
-  const canPass = myTurn && !!g.table && !g.paused;
+  const offline = !SIM && !connected;
+  const canPass = myTurn && !!g.table && !g.paused && !offline;
   const nLeft = g.hand.length;
   const meta = sitout ? '' : `Bạn còn <b>${nLeft} lá</b>${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
 
@@ -1193,8 +1310,8 @@ function board() {
     <div class="hand-meta ${nLeft <= 2 && playing ? 'low' : ''}">${meta}</div>
     ${S.phase === 'roundEnd' ? resultBar() : `<div class="actions">
       <button class="btn" data-act="sort">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
-      <button class="btn" data-act="pass" ${canPass ? '' : 'disabled'}>Bỏ lượt</button>
-      <button class="btn primary" data-act="play" ${exact ? '' : 'disabled'}>Đánh${exact ? ` · ${exact.cards.length} lá` : ''}</button>
+      <button class="btn ${pending === 'pass' ? 'busy' : ''}" data-act="pass" ${canPass && !pending ? '' : 'disabled'}>Bỏ lượt</button>
+      <button class="btn primary ${pending === 'play' ? 'busy' : ''}" data-act="play" ${exact && !offline && !pending ? '' : 'disabled'}>${pending === 'play' ? 'Đang gửi' : `Đánh${exact ? ` · ${exact.cards.length} lá` : ''}`}</button>
     </div>`}`;
 }
 
@@ -1362,6 +1479,8 @@ function menuSheet() {
     <div class="grab"></div>
     <button class="mi" data-act="ledger">${icon('wallet')}Bảng tiền<span class="sub">${money(S.me >= 0 ? S.ledger[S.me] : 0)}</span></button>
     ${S.game ? `<button class="mi" data-act="review">${icon('history')}Bài đã đánh</button>` : ''}
+    <button class="mi" data-act="toggleSound">${icon('bell')}Âm báo tới lượt<span class="sw ${soundOn ? 'on' : ''}"></span></button>
+    ${canNotify() ? `<button class="mi" data-act="toggleNotify">${icon('bell')}Báo khi đang ở app khác<span class="sw ${notifyOn && Notification.permission === 'granted' ? 'on' : ''}"></span></button>` : ''}
     <button class="mi" data-act="rules">${icon('book')}Luật chơi<span class="sub">${S.seatPicked ? (S.gamesUntilReseat ? `đổi chỗ sau ${S.gamesUntilReseat} ván` : 'ván sau đổi chỗ') : ''}</span></button>
     <button class="mi" data-act="share">${icon('share')}Mời vào phòng</button>
     <button class="mi" data-act="release" ${playing ? 'disabled' : ''}>${icon('user')}Đổi người trên máy này${playing ? '<span class="sub">sau ván</span>' : ''}</button>
@@ -1380,6 +1499,7 @@ function rulesSheet() {
       <li><b>Chặt sảnh, sám:</b> người bị chặn mất số cây cộng dồn trong vòng: 3 → 6 → 9… (sảnh 4 lá: 4 → 8 → 12…).</li>
       <li><b>Chặt đè:</b> người chặt sau cùng trong vòng ăn hết tiền các lần chặt trước.</li>
       <li><b>Tính tiền:</b> 10k mỗi lá còn lại; chưa đánh lá nào (cóng) ×2; còn 2 thì thối 2 (5 hoặc 10 cây). Không được về bằng 2.</li>
+      <li><b>Báo tới lượt:</b> bàn chuyển đỏ, rung và kêu "ting"; còn 5 giây thì nhắc lần nữa. Tắt âm hoặc bật báo khi ở app khác trong menu ⋯.</li>
       <li><b>Thời gian:</b> 20 giây mỗi lượt. Không có bài chặn thì tự bỏ sau 10 giây. Offline vẫn tính giờ, hết giờ là bỏ lượt.</li>
       <li><b>Chỗ ngồi:</b> bốc ngẫu nhiên ở ván đầu mỗi phiên, sau đó cứ ${E.SEAT_GAMES} ván bốc lại một lần (có thể trùng chỗ cũ). Lượt đi theo chỗ ngồi: người bên phải đánh tiếp.</li>
       <li><b>Thiếu người:</b> vẫn chia 4 phần, phần người vắng bị bỏ. Có người vào hoặc rời thì cả nhóm bấm lại.</li>
@@ -1398,6 +1518,12 @@ function tickTimers() {
   const pct = Math.min(100, (remain / total) * 100);
   document.querySelectorAll('[data-sec]').forEach((el) => (el.textContent = `${Math.ceil(remain / 1000)}s`));
   document.querySelectorAll('[data-bar]').forEach((el) => { el.style.width = pct + '%'; el.classList.toggle('low', remain < 5000); });
+  app.classList.toggle('turn-low', remain < 5000);
+  const mineNow = S.me >= 0 && g.turn === S.me && !(g.active && !g.active[S.me]);
+  const cs = chatLayer && chatLayer.querySelector('.chat-status'); if (cs) cs.classList.toggle('low', mineNow && remain < 5000);
+  if (mineNow && !auto && !g.paused && remain < 5000 && remain > 0 && remindedFor !== g.turnExpiresAt) {
+    remindedFor = g.turnExpiresAt; buzz([60, 80, 60]); ting(2);
+  }
   document.querySelectorAll('[data-ring]').forEach((el) => (el.style.width = pct + '%'));
 }
 setInterval(tickTimers, 200);
@@ -1429,8 +1555,8 @@ document.addEventListener('click', (e) => {
       T.send({ type: 'claim', seat: i, force: el.dataset.act === 'claimForce' });
       break;
     }
-    case 'ready': T.send({ type: 'ready', on: true }); break;
-    case 'unready': T.send({ type: 'ready', on: false }); break;
+    case 'ready': sendAct('ready', { type: 'ready', on: true }); break;
+    case 'unready': sendAct('ready', { type: 'ready', on: false }); break;
     case 'release': if (confirm('Rời slot này để chọn người khác?')) { modal = null; T.send({ type: 'release' }); } break;
     case 'simready': T.sim.allReady(); break;
     case 'pick': selected = new Set(el.dataset.cards.split(',').map(Number)); render(); break;
@@ -1449,10 +1575,20 @@ document.addEventListener('click', (e) => {
     case 'toggleRow': openRows.set(el.dataset.k, el.dataset.open !== '1'); render(); break;
     case 'play': {
       const m = SE.findMove(myMoves(), [...selected]);
-      if (m) { T.send({ type: 'play', cards: m.cards }); selected.clear(); }
+      if (m) { sendAct('play', { type: 'play', cards: m.cards }); selected.clear(); }
       break;
     }
-    case 'pass': selected.clear(); T.send({ type: 'pass' }); break;
+    case 'pass': selected.clear(); sendAct('pass', { type: 'pass' }); break;
+    case 'toggleSound': soundOn = !soundOn; prefSet('sound', soundOn); unlockAudio(); if (soundOn) setTimeout(() => ting(1), 60); render(); break;
+    case 'toggleNotify': {
+      if (notifyOn) { notifyOn = false; prefSet('notify', false); render(); break; }
+      Promise.resolve(Notification.requestPermission()).then((p) => {
+        notifyOn = p === 'granted'; prefSet('notify', notifyOn); if (notifyOn) ensureSW();
+        if (!notifyOn) showToast('Trình duyệt chưa cho phép thông báo', true);
+        render();
+      });
+      break;
+    }
     case 'ledger': modal = 'ledger'; render(); break;
     case 'closeModal': modal = null; render(); break;
     case 'newSession': {

@@ -301,7 +301,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261209b';
+export const APP_V = '20261209c';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -361,6 +361,8 @@ export class RoomStateMachine {
     if (event) {
       this.lastEvent = { ...event, v: this.version, g: this.gameNo };
       this.log.push(this.lastEvent);
+      // chỉ giữ nhật ký ván đang chơi + ván vừa xong (giao diện không hiển thị ván cũ hơn) → dữ liệu đồng bộ nhỏ
+      this.log = this.log.filter((e) => e.g == null || e.g >= this.gameNo - 1);
       if (this.log.length > 400) this.log.splice(0, this.log.length - 400);
     }
   }
