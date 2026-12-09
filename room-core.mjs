@@ -4,7 +4,7 @@
 //
 // Node rooms/{room} = { state: "<JSON của RoomStateMachine>" } — lưu dạng chuỗi để RTDB không làm rơi mảng rỗng / null.
 // Lưu ý: ai đăng nhập cũng đọc được state (kể cả bài người khác) — chấp nhận được khi chơi với người quen.
-import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261209i'; // cùng APP_V với index.html
+import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261210a'; // cùng APP_V với index.html
 
 export const DEFAULT_ROOM = 'tlmb-fixed-4p';
 export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || DEFAULT_ROOM;
@@ -88,12 +88,29 @@ const err = (code) => ({ ok: false, code, message: ERRORS[code] || code });
 // Phòng đã được bản mới hơn ghi → máy này đang chạy bản cũ, không được ghi (tránh làm hỏng dữ liệu).
 export const isOutdated = (node) => !!(node && node.appV && String(node.appV) > APP_V);
 
-// ctx: { room, uid, msg, now, seed, online } — now theo giờ server, online = uid này đang có presence
-export function applyAction(node, { room, uid, msg, now, seed, online }) {
+// Lần gửi trước (mất kết nối trước khi kịp nhận trả lời) có vẻ đã tới máy chủ chưa — đoán theo trạng thái hiện tại
+function looksDone(sm, seat, uid, msg) {
+  const g = sm.game, on = msg.on !== false;
+  switch (msg.type) {
+    case 'play': return seat >= 0 && !!(g && g.hands) && (msg.cards || []).some((c) => !(g.hands[seat] || []).includes(Number(c)));
+    case 'pass': return seat >= 0 && (sm.phase !== 'playing' || !g || g.turn !== seat);
+    case 'ready': return seat >= 0 && (sm.phase === 'playing' || !!sm.ready[seat] === on);
+    case 'watch': return seat >= 0 && !!sm.slots[seat].watch === on;
+    case 'claim': { const sl = sm.slots[Number(msg.seat)]; return !!sl && sl.token === uid; }
+    case 'release': return seat < 0;
+    default: return true;
+  }
+}
+
+// ctx: { room, uid, msg, now, seed, online, expectV } — now theo giờ server, online = uid này đang có presence
+// expectV: gửi lại sau khi rớt kết nối → chỉ làm nếu phòng vẫn đúng phiên bản lúc bấm (tức lần trước chưa tới máy chủ
+// và chưa ai làm gì thêm), để không bao giờ đánh nhầm sang một lượt khác. Trả về v = phiên bản phòng trước khi làm.
+export function applyAction(node, { room, uid, msg, now, seed, online, expectV }) {
   if (isOutdated(node)) return { changed: false, node, result: err('OUTDATED'), outdated: true };
   const sm = hydrate(node, room);
   const v0 = sm.version;
   const seat = sm.seatOfToken(uid);
+  if (expectV != null && v0 !== expectV) return { changed: false, node, v: v0, result: { ok: false, code: 'STALE', done: looksDone(sm, seat, uid, msg) } };
   let res = { ok: true };
   switch (msg.type) {
     case 'claim':
@@ -126,17 +143,19 @@ export function applyAction(node, { room, uid, msg, now, seed, online }) {
       res = err('UNKNOWN');
   }
   const changed = !node || sm.version !== v0;
-  return { changed, node: changed ? serialize(sm) : node, result: res };
+  return { changed, node: changed ? serialize(sm) : node, result: res, v: v0 };
 }
 
 // Đồng bộ online/offline của cả 4 slot theo danh sách uid đang có presence → pause / resume.
-export function applyPresenceAll(node, { room, onlineUids, now }) {
+// keepUids = uid vừa rớt mạng chưa quá vài giây (thường đang tự nối lại): chưa tính offline.
+// Chỉ giữ người đang online, không bao giờ làm người đã offline online trở lại.
+export function applyPresenceAll(node, { room, onlineUids, keepUids = [], now }) {
   if (!node || isOutdated(node)) return { changed: false, node };
   const sm = hydrate(node, room);
   const v0 = sm.version;
-  const on = new Set(onlineUids);
+  const on = new Set(onlineUids), keep = new Set(keepUids);
   // xử lý người rời trước, người vào sau để pause/resume đúng thứ tự
-  sm.slots.forEach((s, i) => { if (s.online && !(s.token && on.has(s.token))) sm.setOnline(i, false, now); });
+  sm.slots.forEach((s, i) => { if (s.online && !(s.token && (on.has(s.token) || keep.has(s.token)))) sm.setOnline(i, false, now); });
   sm.slots.forEach((s, i) => { if (!s.online && s.token && on.has(s.token)) sm.setOnline(i, true, now); });
   const changed = sm.version !== v0;
   return { changed, node: changed ? serialize(sm) : node };
