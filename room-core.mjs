@@ -4,7 +4,7 @@
 //
 // Node rooms/{room} = { state: "<JSON của RoomStateMachine>" } — lưu dạng chuỗi để RTDB không làm rơi mảng rỗng / null.
 // Lưu ý: ai đăng nhập cũng đọc được state (kể cả bài người khác) — chấp nhận được khi chơi với người quen.
-import { RoomStateMachine, seededRng, secureRng, ERRORS } from './engine.mjs?v=20261208o'; // cùng APP_V với index.html
+import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261209a'; // cùng APP_V với index.html
 
 export const DEFAULT_ROOM = 'tlmb-fixed-4p';
 export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || DEFAULT_ROOM;
@@ -14,12 +14,16 @@ export function hydrate(node, room) {
   if (node && node.state) Object.assign(sm, JSON.parse(node.state)); // giữ nguyên online/pause (khác restore())
   return sm.normalize();
 }
-export const serialize = (sm) => ({ state: JSON.stringify(sm.toJSON()) });
+// appV nằm cạnh state để mọi máy đọc nhanh mà không phải parse chuỗi state
+export const serialize = (sm) => ({ state: JSON.stringify(sm.toJSON()), appV: APP_V });
 
 const err = (code) => ({ ok: false, code, message: ERRORS[code] || code });
+// Phòng đã được bản mới hơn ghi → máy này đang chạy bản cũ, không được ghi (tránh làm hỏng dữ liệu).
+export const isOutdated = (node) => !!(node && node.appV && String(node.appV) > APP_V);
 
 // ctx: { room, uid, msg, now, seed, online } — now theo giờ server, online = uid này đang có presence
 export function applyAction(node, { room, uid, msg, now, seed, online }) {
+  if (isOutdated(node)) return { changed: false, node, result: err('OUTDATED'), outdated: true };
   const sm = hydrate(node, room);
   const v0 = sm.version;
   const seat = sm.seatOfToken(uid);
@@ -57,7 +61,7 @@ export function applyAction(node, { room, uid, msg, now, seed, online }) {
 
 // Đồng bộ online/offline của cả 4 slot theo danh sách uid đang có presence → pause / resume.
 export function applyPresenceAll(node, { room, onlineUids, now }) {
-  if (!node) return { changed: false, node };
+  if (!node || isOutdated(node)) return { changed: false, node };
   const sm = hydrate(node, room);
   const v0 = sm.version;
   const on = new Set(onlineUids);

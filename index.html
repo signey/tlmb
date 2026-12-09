@@ -397,7 +397,7 @@
 <div id="app"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261208o';
+import * as E from './engine.mjs?v=20261209a';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -517,7 +517,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261208o'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -542,6 +542,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   D.onValue(D.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
   D.onValue(roomRef, (s) => {
     node = s.val(); loaded = true; emit();
+    if (core.isOutdated(node)) onError({ code: 'OUTDATED', appV: node.appV }); // có máy đã chạy bản mới hơn
     if (presenceLoaded && presenceStale()) syncPresence(); // dữ liệu phòng tải xong sau danh sách online → đồng bộ lại
   }, (e) => onError({ message: e.message }));
 
@@ -580,7 +581,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
       const out = core.applyAction(cur, { room: ROOM, uid, msg, now: serverNow(), online: onlineUids.has(uid) }); // bài được xào bằng crypto trong room-core
       result = out.result;
       return out;
-    }).then(() => { if (!quiet && !result.ok) onError(result); })
+    }).then(() => { if (result.code === 'OUTDATED') onError({ ...result, appV: node && node.appV }); else if (!quiet && !result.ok) onError(result); })
       .catch((e) => { if (!quiet) onError({ message: e.message }); });
   };
 
@@ -687,7 +688,7 @@ var uiReady = false, uiQueue = [];
 function later(fn) { return (...a) => (uiReady ? fn(...a) : uiQueue.push(() => fn(...a))); }
 const T = await (SIM ? SimTransport : FB_CONFIG ? FirebaseTransport.bind(null, FB_CONFIG) : WsTransport)(
   later((st) => { onState(st); }),
-  later((e) => showToast(e.code === 'MUST_INCLUDE_3S' && S && S.game && S.game.mustInclude != null ? `Nước đầu phải có ${cardLabel(S.game.mustInclude)}` : e.message || ERRORS[e.code] || e.code, true)),
+  later((e) => e.code === 'OUTDATED' ? needUpdate(e.appV) : showToast(e.code === 'MUST_INCLUDE_3S' && S && S.game && S.game.mustInclude != null ? `Nước đầu phải có ${cardLabel(S.game.mustInclude)}` : e.message || ERRORS[e.code] || e.code, true)),
   later((c) => { connected = c; render(); }),
   later((m) => { addChat(m.seat, m.text, m.at, m.fresh); render(); }),
 );
@@ -716,6 +717,31 @@ function onState(st) {
   }
   if (st.lastEvent) lastV = st.lastEvent.v; else if (lastV === -1) lastV = 0;
   render();
+}
+
+// ===== Bắt buộc cập nhật: phòng đã có máy chạy bản mới hơn → tải lại (kèm tham số để bỏ qua cache) =====
+let updateTo = null, autoReload = false;
+function needUpdate(appV) {
+  if (updateTo) return;
+  updateTo = String(appV || '');
+  let tried = false;
+  try { tried = sessionStorage.getItem('tlmb:reloadFor') === updateTo; sessionStorage.setItem('tlmb:reloadFor', updateTo); } catch {}
+  autoReload = !tried;
+  render();
+  if (autoReload) setTimeout(reloadFresh, 1200); // tự tải lại một lần; nếu vẫn cũ thì để người dùng tự xử lý
+}
+function reloadFresh() {
+  const u = new URL(location.href);
+  u.searchParams.set('_v', updateTo || String(Date.now()));
+  location.replace(u.toString());
+}
+function updateHtml() {
+  return `<div class="ov top" style="z-index:40"><div class="panel" style="text-align:center;max-width:340px">
+    <h2>Đã có bản mới</h2>
+    <p class="subt">Có người trong phòng đang dùng bản mới hơn. Máy này cần tải lại để chơi tiếp cùng mọi người.</p>
+    <div class="row" style="margin-top:16px"><button class="btn primary wide" data-act="reloadFresh">Tải lại ngay</button></div>
+    ${autoReload ? '<p class="cap">Đang tự tải lại…</p>' : '<p class="cap">Nếu vẫn thấy thông báo này: đóng hẳn tab rồi mở lại link.</p>'}
+  </div></div>`;
 }
 
 // Màn thông báo đổi chỗ ngồi: hiện 4 giây đầu ván (lượt đầu được cộng thêm 4 giây), chạm để đóng.
@@ -797,6 +823,7 @@ function renderInner() {
   if (modal === 'rules') html += rulesSheet();
   if (modal === 'chat') html += chatSheet();
   if (seatAnn && S.game && S.gameNo === seatAnn.gameNo && S.me >= 0) html += seatAnnHtml();
+  if (updateTo !== null) html += updateHtml();
   if (toast) html += `<div class="toast ${toast.err ? 'err' : ''}">${esc(toast.text)}</div>`;
   app.innerHTML = html;
   tickTimers();
@@ -1272,6 +1299,7 @@ app.addEventListener('click', (e) => {
     case 'sort': sortMode = sortMode === 'rank' ? 'suit' : 'rank'; render(); break;
     case 'review': modal = 'review'; render(); break;
     case 'menu': modal = 'menu'; render(); break;
+    case 'reloadFresh': reloadFresh(); break;
     case 'closeSeat': seatAnn = null; clearTimeout(seatAnnTimer); render(); break;
     case 'chat': modal = 'chat'; unread = 0; render(); { const m = app.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight; } break;
     case 'react': modal = null; sendChat(el.dataset.t); render(); break;

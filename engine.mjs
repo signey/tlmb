@@ -81,6 +81,7 @@ export const ERRORS = {
   SLOT_IN_USE: 'Slot đang online ở máy khác',
   NOT_READY: 'Cần ít nhất 2 người online',
   NOT_SEATED: 'Bạn chưa chọn slot',
+  OUTDATED: 'App vừa được cập nhật — cần tải lại trang',
   NOT_ALL_READY: 'Cần mọi người đang có mặt cùng bấm bắt đầu',
   UNKNOWN: 'Lệnh không rõ',
 };
@@ -298,6 +299,9 @@ export const formatMoney = (v) => {
 // ================= ROOM STATE MACHINE =================
 export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
+// Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
+// Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
+export const APP_V = '20261209a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -337,9 +341,9 @@ export class RoomStateMachine {
   }
 
   // ---------- persistence ----------
+  // Lưu mọi trường dữ liệu đang có, kể cả trường do bản mới hơn thêm vào → bản cũ không làm rơi dữ liệu của bản mới.
   toJSON() {
-    const { id, slots, ledger, ready, history, gameNo, prevWinner, seatOrder, seatSince, phase, game, log, version, lastEvent } = this;
-    return { id, slots, ledger, ready, history, gameNo, prevWinner, seatOrder, seatSince, phase, game, log, version, lastEvent };
+    return { ...this, appV: APP_V };
   }
   restore(s) {
     Object.assign(this, JSON.parse(JSON.stringify(s)));
