@@ -15,7 +15,7 @@
     --line: rgba(255,255,255,.09);
     --sh-1: 0 1px 2px rgba(0,0,0,.25), 0 4px 12px rgba(0,0,0,.18);
     --sh-2: 0 2px 6px rgba(0,0,0,.25), 0 18px 40px rgba(0,0,0,.35);
-    --cw: 60px; --ch: 86px;
+    --cw: 72px; --ch: 103px; /* +20% (trước 60×86) */
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg0); color: var(--ink);
@@ -56,20 +56,22 @@
   .table .who { font-size: 12px; color: var(--muted); }
   .table .empty { color: var(--muted); font-size: 13px; padding: 0 6px; }
   .cards-row { display: flex; justify-content: center; flex-wrap: nowrap; }
-  .cards-row .card { --cw: 53px; --ch: 74px; font-size: 17px; }
-  .cards-row .card + .card { margin-left: -17px; }
-  .cards-row.n6 .card + .card { margin-left: -35px; }
-  .cards-row.n9 .card + .card { margin-left: -41px; }
+  .cards-row .card { --cw: 64px; --ch: 89px; font-size: 20px; } /* +20% (trước 53×74) */
+  /* lá to hơn nhưng bộ dài nhất vẫn rộng ~200px như cũ → ô người chơi hai bên không bị bóp */
+  .cards-row .card + .card { margin-left: -22px; }
+  .cards-row .card:first-child:nth-last-child(n+4):nth-last-child(-n+5) ~ .card { margin-left: -31px; } /* đúng 4–5 lá */
+  .cards-row.n6 .card + .card { margin-left: -45px; }
+  .cards-row.n9 .card + .card { margin-left: -52px; }
 
   .card { width: var(--cw); height: var(--ch); border-radius: 7px; background: linear-gradient(170deg,#ffffff 0%, var(--card) 60%, #f1ece0 100%); color: var(--black);
     box-shadow: 0 1px 1px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.28); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
-    padding: 5px 0 0 5px; font-weight: 700; font-size: 19px; line-height: 1; position: relative; flex: none; transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; will-change: transform; }
+    padding: 6px 0 0 6px; font-weight: 700; font-size: 23px; line-height: 1; position: relative; flex: none; transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; will-change: transform; }
   .card.red { color: var(--red); }
   .card .r { letter-spacing: -1px; }
   .card .r { display: inline-block; }
   .card .r.ten { letter-spacing: -1.5px; transform: scaleX(.78); transform-origin: 0 50%; margin-right: -.25em; } /* cùng chiều cao với lá khác, chỉ ép ngang */
   .card .s { font-size: .95em; margin-top: 2px; }
-  .card .p { position: absolute; right: 4px; bottom: 3px; font-size: 1.6em; }
+  .card .p { position: absolute; right: 5px; bottom: 4px; font-size: 1.6em; }
   .hand .card:not(:last-child) .p, .cards-row .card:not(:last-child) .p { display: none; }
   .card.dim { opacity: .55; }
 
@@ -92,7 +94,7 @@
 
   .hand { display: flex; justify-content: center; padding: 18px 12px 6px; }
   .hand .card + .card { margin-left: calc(min(32px, (min(100vw, 560px) - 24px - var(--cw)) / 12) - var(--cw)); }
-  .hand .card.sel { transform: translateY(-19px); box-shadow: 0 0 0 2px var(--gold), 0 10px 18px rgba(0,0,0,.4); }
+  .hand .card.sel { transform: translateY(-23px); box-shadow: 0 0 0 2px var(--gold), 0 10px 18px rgba(0,0,0,.4); }
   .opp.turn.turn-in { animation: turnIn .45s cubic-bezier(.2,.8,.2,1); }
   @keyframes turnIn { 0% { transform: scale(.96); box-shadow: 0 0 0 0 rgba(245,196,81,.6); } 60% { transform: scale(1.03); } 100% { transform: none; } }
   .toast { animation: toastIn .28s cubic-bezier(.2,.8,.2,1); }
@@ -234,7 +236,7 @@
   .chip.x { padding: 7px 10px; color: var(--muted); }
   .chip.x svg { width: 16px; height: 16px; }
 
-  .hand { padding-top: 22px; }
+  .hand { padding-top: 26px; }
   .hand-meta { text-align: center; font-size: var(--fs-sm); color: var(--muted); min-height: 20px; margin-top: 2px; }
   .hand-meta b { color: var(--ink); font-weight: 700; }
   .hand-meta.low b { color: #ff9393; }
@@ -496,7 +498,7 @@
   #app.dealing .table > *, #app.dealing .sugg, #app.dealing .hand-meta { opacity: 0; }
   #app.dealing.turn-me::before { opacity: 0; }
   body:has(#app .ov) .deal-fx { visibility: hidden; }
-  .fx-card { position: absolute; width: 38px; height: 54px; margin: -27px 0 0 -19px; border-radius: 6px;
+  .fx-card { position: absolute; width: 46px; height: 65px; margin: -32px 0 0 -23px; border-radius: 6px;
     background: repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 4px, transparent 4px 8px), linear-gradient(135deg, #b03a48, #6e1724);
     border: 1.5px solid rgba(255,255,255,.75); box-shadow: 0 2px 6px rgba(0,0,0,.45); will-change: transform, opacity; }
 
@@ -521,7 +523,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261209g';
+import * as E from './engine.mjs?v=20261209h';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -740,7 +742,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209g'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209h'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
