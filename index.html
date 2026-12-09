@@ -345,10 +345,7 @@
   @keyframes bubOut { to { opacity: 0; translate: 0 -6px; } }
 
   .chat-panel { height: min(80dvh, 640px); display: flex; flex-direction: column; padding-bottom: 0 !important; }
-  .rx-row { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
-  .rx { flex: 1; height: 52px; border-radius: 14px; font-size: 28px; background: var(--glass); border: 1px solid var(--line); transition: transform .12s; }
-  .rx:active { transform: scale(.9); }
-  .ph-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } /* 4 câu nói nhanh: lưới 2×2, thấy hết không cần vuốt */
+  .ph-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } /* 6 câu nói nhanh: lưới 2 cột, thấy hết không cần vuốt */
   .ph-row::-webkit-scrollbar { display: none; }
   .ph { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 9px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); font-size: 14px; font-weight: 600; }
   .msgs { flex: 1; overflow-y: auto; padding: 12px 0 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -523,7 +520,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261209h';
+import * as E from './engine.mjs?v=20261209i';
 
 // ===== Chuyển động =====
 // Mỗi lần vẽ lại là thay toàn bộ DOM, nên ghi lại vị trí cũ rồi cho phần tử mới "trượt" từ chỗ cũ tới (FLIP).
@@ -742,7 +739,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209h'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261209i'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1201,8 +1198,8 @@ const markHintSeen = () => { try { storage() && storage().setItem('tlmb:dragHint
 let openRows = new Map(); // khóa dòng → mở/đóng (danh sách người chơi, nhật ký)
 
 // ===== Chat (bản thử: dữ liệu cục bộ) =====
-const REACTS = ['😂', '😡', '👏', '😱', '🙏', '🔥'];
-const PHRASES = ['Ăn đỏ', 'Bỏ ngay', 'Chặt không nó về', 'Vờ vịt hỏi han'];
+const REACTS = ['😂', '😡', '👏', '😱', '🙏', '🔥']; // không còn nút bấm, chỉ để tin chỉ có 1 emoji này hiện to
+const PHRASES = ['Đỏ thật', 'Bỏ ngay', 'Chặt không nó về', 'Vờ vịt hỏi han', 'Haha', 'Bắt'];
 let chat = [], unread = 0, bubbles = new Map(); // bubbles: seat → { text, emo, at }
 const BUB_MS = 3000;
 const bubMs = (text) => Math.min(6000, BUB_MS + Math.max(0, [...text].length - 20) * 60);
@@ -1247,7 +1244,7 @@ function chatMsgsHtml() {
     const gap = !prev || m.at - prev.at > 5 * 60e3;
     const showName = !me && (gap || prev.seat !== m.seat);
     return `${gap ? `<div class="day">${hhmm(m.at)}</div>` : ''}<div class="msg ${me ? 'me' : ''}">${showName ? `<div class="who">${esc(seatName(m.seat))}</div>` : ''}<div class="tx ${m.emo ? 'emo' : ''}">${esc(m.text)}</div></div>`;
-  }).join('') || '<p class="cap">Chưa có tin nào. Thả một biểu cảm đi!</p>';
+  }).join('') || '<p class="cap">Chưa có tin nào. Bấm một câu ở trên hoặc gõ tin nhắn.</p>';
 }
 // Dòng trạng thái ván: biết tới lượt mình mà không phải rời khung chat
 function chatStatusHtml() {
@@ -1291,7 +1288,6 @@ function openChat() {
   chatLayer.innerHTML = `<div class="ov top sheet" data-act="closeChat"><div class="panel chat-panel" data-stop>
     <div class="grab"></div>
     <div class="chat-status"></div>
-    <div class="rx-row">${REACTS.map((e) => `<button class="rx" data-act="react" data-t="${e}">${e}</button>`).join('')}</div>
     <div class="ph-row">${PHRASES.map((p) => `<button class="ph" data-act="react" data-t="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     <div class="msgs"></div>
     <form class="chat-input" data-chat><input name="t" placeholder="Nhắn cả bàn…" maxlength="120" autocomplete="off" enterkeyhint="send"><button class="btn primary send" aria-label="Gửi">${icon('send')}</button></form>
