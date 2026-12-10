@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261210b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261210c', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -655,7 +655,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261210b';
+import * as E from './engine.mjs?v=20261210c';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -961,7 +961,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261210b'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261210c'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -984,14 +984,46 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   // fn(cur) → { changed, node }. Trả undefined = không ghi. RTDB tự chạy lại nếu máy khác vừa ghi trước.
   // local = hiện kết quả ngay trên máy mình rồi mới chờ máy chủ xác nhận (thao tác của người chơi: đánh/bỏ/sẵn sàng);
   // nếu máy chủ có dữ liệu mới hơn, RTDB tự chạy lại; nước đi không còn hợp lệ thì tự trả về như cũ.
-  const txn = (fn, local = false) => D.runTransaction(roomRef, (cur) => {
-    const out = fn(cur);
-    return out.changed ? out.node : undefined;
-  }, { applyLocally: local });
+  let pendingLocal = 0; // số thao tác đang hiện trước trên máy mình, chưa được máy chủ xác nhận
+  const txn = (fn, local = false) => {
+    const p = D.runTransaction(roomRef, (cur) => {
+      const out = fn(cur);
+      return out.changed ? out.node : undefined;
+    }, { applyLocally: local });
+    if (local) { pendingLocal++; const done = () => { pendingLocal--; saveRecord(); }; p.then(done, done); }
+    return p;
+  };
+
+  // ===== Biên bản từng ván (để phân tích lối chơi): games/{room}/{số ván 6 chữ số} = { no, at, v, d: JSON biên bản } =====
+  // Dựng ngay khi thấy ván kết thúc (trạng thái đã được máy chủ xác nhận), ghi một lần: máy "trưởng" ghi luôn, máy khác
+  // dự phòng sau vài giây nếu chưa có. Giữ RECORD_MAX ván gần nhất. Nằm ngoài trạng thái phòng → không làm nặng lúc đánh bài.
+  // Firebase Rules chưa mở nhánh games thì lần ghi bị từ chối, game vẫn chạy bình thường.
+  const recRef = (no) => D.ref(db, `games/${ROOM}/${String(no).padStart(6, '0')}`);
+  let recFor = 0;
+  function saveRecord() {
+    if (pendingLocal || !node) return;
+    let sm;
+    try { sm = smNow(); } catch { return; }
+    if (sm.phase !== 'roundEnd' || !sm.game || sm.gameNo === recFor) return;
+    const no = (recFor = sm.gameNo), rec = sm.gameRecord();
+    if (!rec) return;
+    const me = sm.seatOfToken(uid), leader = sm.slots.findIndex((x) => x.token && onlineUids.has(x.token));
+    const lead = me >= 0 && (leader < 0 || leader === me);
+    const val = { no, at: rec.endAt || serverNow(), v: rec.v, d: JSON.stringify(rec) };
+    const write = async () => {
+      try {
+        if (!lead && (await D.get(recRef(no))).exists()) return;
+        const r = await D.runTransaction(recRef(no), (cur) => (cur ? undefined : val), { applyLocally: false });
+        if (r.committed && no > E.RECORD_MAX) D.set(recRef(no - E.RECORD_MAX), null).catch(() => {});
+      } catch {}
+    };
+    if (lead) write(); else setTimeout(write, 3000 + Math.random() * 2000);
+  }
+  const exportGames = async () => (await D.get(D.ref(db, `games/${ROOM}`))).val();
 
   D.onValue(D.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
   D.onValue(roomRef, (s) => {
-    node = s.val(); loaded = true; emit();
+    node = s.val(); loaded = true; emit(); saveRecord();
     if (core.isOutdated(node)) onError({ code: 'OUTDATED', appV: node.appV }); // có máy đã chạy bản mới hơn
     if (presenceLoaded && presenceStale()) syncPresence(); // dữ liệu phòng tải xong sau danh sách online → đồng bộ lại
   }, (e) => onError({ message: e.message }));
@@ -1127,7 +1159,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   };
   addEventListener('online', () => wake(Infinity)); // có mạng lại (đổi wifi ↔ 4G…) → nối lại ngay
   addEventListener('pageshow', (e) => { if (e.persisted) wake(Infinity); }); // quay lại trang từ bộ nhớ đệm của trình duyệt
-  return { send: (msg) => run(msg), chat, wake };
+  return { send: (msg) => run(msg), chat, wake, exportGames };
 }
 
 // Mô phỏng: chạy RoomStateMachine ngay trong trang, 4 slot ảo, đổi góc nhìn bằng thanh trên cùng.
@@ -1368,6 +1400,24 @@ function seatAnnHtml() {
     <p class="cap">Lượt đi: ${flow}</p>
     <div class="seat-bar"><div></div></div>
   </div></div>`;
+}
+
+// Tải biên bản các ván đã lưu về máy (file JSON) để gửi đi phân tích
+async function exportGames() {
+  try {
+    showToast('Đang lấy dữ liệu…');
+    const raw = (await T.exportGames()) || {};
+    const games = Object.values(raw).map((x) => { try { return JSON.parse(x.d); } catch { return null; } }).filter(Boolean).sort((a, b) => a.no - b.no);
+    if (!games.length) { showToast('Chưa có ván nào được lưu'); return; }
+    const blob = new Blob([JSON.stringify({ room: ROOM, exportedAt: new Date().toISOString(), app: E.APP_V, count: games.length, games })], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `tlmb-${ROOM}-${games.length}-van.json`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    showToast(`Đã tải ${games.length} ván`);
+  } catch (e) {
+    showToast(/permission/i.test(String(e && e.message)) ? 'Firebase chưa mở quyền đọc dữ liệu ván (cần cập nhật Rules)' : 'Không tải được dữ liệu', true);
+  }
 }
 
 function showToast(text, err = false) {
@@ -2097,6 +2147,7 @@ function menuSheet() {
     ${canNotify() ? `<button class="mi" data-act="toggleNotify">${icon('bell')}Báo khi đang ở app khác<span class="sw ${notifyOn && Notification.permission === 'granted' ? 'on' : ''}"></span></button>` : ''}
     <button class="mi" data-act="rules">${icon('book')}Luật chơi<span class="sub">${S.seatPicked ? (S.gamesUntilReseat ? `đổi chỗ sau ${S.gamesUntilReseat} ván` : 'ván sau đổi chỗ') : ''}</span></button>
     <button class="mi" data-act="share">${icon('share')}Mời vào phòng</button>
+    ${T.exportGames ? `<button class="mi" data-act="exportGames">${icon('history')}Tải dữ liệu các ván<span class="sub">để phân tích lối chơi</span></button>` : ''}
     <button class="mi" data-act="release" ${playing ? 'disabled' : ''}>${icon('user')}Đổi người trên máy này${playing ? '<span class="sub">sau ván</span>' : ''}</button>
     <button class="mi" data-act="newSession" ${playing ? 'disabled' : ''}>${icon('plus')}Phiên mới<span class="sub">${playing ? 'sau ván' : 'bảng tiền riêng'}</span></button>
     <p class="cap">Phiên: ${esc(ROOM)}</p>
@@ -2240,6 +2291,7 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'ledger': modal = 'ledger'; render(); break;
+    case 'exportGames': modal = null; render(); exportGames(); break;
     case 'closeModal': modal = null; render(); break;
     case 'newSession': {
       // Phiên mới = phòng mới với bảng tiền riêng; phiên hiện tại giữ nguyên, quay lại bằng link cũ.
