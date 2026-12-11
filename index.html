@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261211a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261211b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -671,6 +671,29 @@
   .resbar .r3 .nx-yes.sel { background: #2f9e62; border-color: #2f9e62; color: #fff; }
   .resbar .nx-lock { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1px dashed var(--line); color: var(--muted); font-size: 14.5px; white-space: nowrap; overflow: hidden; }
   @media (max-height: 600px) { .resbar .nx-chips { margin: 5px 0 6px; } .resbar .nc { height: 26px; } }
+
+  /* ===== Phòng chờ: Chơi / Không chơi (đổi ý được); đủ 2 người chơi thì đếm 10 giây ===== */
+  .lb-panel { position: relative; overflow: hidden; }
+  .lb-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(255,255,255,.06); }
+  .lb-bar > div { height: 100%; background: var(--gold); transform-origin: 0 50%; will-change: transform; }
+  .lb-bar > div.low { background: #ff8a8a; }
+  .lb-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0 14px; }
+  .lb-c { min-width: 0; overflow: hidden; padding: 10px 2px; border-radius: 12px; text-align: center; font-size: 15px; font-weight: 700; background: rgba(0,0,0,.22); border: 1px solid var(--line); white-space: nowrap; }
+  .lb-c .st { display: block; font-size: 13px; font-weight: 600; margin-top: 3px; color: var(--muted); }
+  .lb-c.y { background: #2f9e62; border-color: #2f9e62; color: #fff; } .lb-c.y .st { color: #e6fff0; }
+  .lb-c.n { background: rgba(194,54,62,.22); border-color: rgba(255,120,120,.45); color: #ffb3b3; } .lb-c.n .st { color: #ffb3b3; }
+  .lb-c.off { opacity: .5; font-weight: 500; }
+  .lb-c.me { box-shadow: inset 0 0 0 1.5px rgba(245,196,81,.75); }
+  .lb-act { display: flex; gap: 8px; }
+  .lb-act .btn { min-height: 54px; font-size: 16px; white-space: nowrap; min-width: 0; overflow: hidden; }
+  .lb-no { flex: 1; } .lb-yes { flex: 1.6; }
+  .lb-no.sel { background: rgba(194,54,62,.28); border-color: rgba(255,120,120,.6); color: #ffc2c2; }
+  .lb-yes.sel { background: #2f9e62; border-color: #2f9e62; color: #fff; }
+  .lb-yes .cnt2 { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.16); font-size: 14px; font-weight: 800; }
+  .lb-st { text-align: center; margin: 14px 0 2px !important; font-size: 15px !important; color: var(--muted); min-height: 1.4em; }
+  .lb-st b { color: var(--ink); }
+  @media (max-width: 360px) { .lb-act .btn { font-size: 15px; padding: 0 8px; } .lb-yes { flex: 1.3; } .lb-c { font-size: 14px; } .lb-c .st { font-size: 12px; } }
+  @media (max-width: 340px) { .lb-c { padding: 10px 0; } .lb-c .st { font-size: 11px; letter-spacing: -.1px; } }
 </style>
 </head>
 <body>
@@ -679,7 +702,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261211a';
+import * as E from './engine.mjs?v=20261211b';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -928,7 +951,7 @@ const { SuggestionEngine: SE, cardLabel, RANKS, SUITS, rankOf, suitOf, isRed, fo
 // ================= TRANSPORT =================
 const params = new URLSearchParams(location.search);
 const SIM = window.__TLMB_SIM__ || params.has('sim') || location.protocol === 'file:';
-if ((SIM || window.__FIREBASE_SDK__) && params.has('novote')) { globalThis.__TLMB_VOTE_MS = 0; globalThis.__TLMB_NEXT_MS = 0; } // bộ test cũ: bỏ bước chọn chia lại / chọn chơi ván sau
+if ((SIM || window.__FIREBASE_SDK__) && params.has('novote')) { globalThis.__TLMB_VOTE_MS = 0; globalThis.__TLMB_NEXT_MS = 0; globalThis.__TLMB_LOBBY_MS = 0; } // bộ test cũ: bỏ bước chọn chia lại / chọn chơi ván sau / đếm ngược phòng chờ
 const ASK_FLOW = globalThis.__TLMB_NEXT_MS !== 0; // hết ván hỏi "chơi ván sau?" (tắt chỉ trong bộ test cũ)
 const ROOM = ((location.pathname.match(/\/room\/([\w-]+)/) || [])[1] || params.get('room') || 'tlmb-fixed-4p').replace(/[^a-z0-9-]/gi, '').slice(0, 40);
 const FB_SDK = window.__FIREBASE_SDK__ || 'https://www.gstatic.com/firebasejs/12.18.0';
@@ -986,7 +1009,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261211a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261211b'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1141,9 +1164,11 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
     if (!node) return;
     const sm = smNow();
     const g = sm.game, me = sm.seatOfToken(uid);
-    if (!g || me < 0) return;
+    if (me < 0) return;
     let due, delay;
-    if (sm.phase === 'roundEnd' && sm.nextAsk) { due = sm.nextAsk.until; delay = 150 + 450 * me; } // hết giờ chọn chơi ván sau: ghế thấp gửi trước
+    if (sm.phase === 'lobby' && sm.lobbyAsk.until != null) { due = sm.lobbyAsk.until; delay = 150 + 450 * me; } // phòng chờ hết giờ đếm: ghế thấp gửi trước
+    else if (!g) return;
+    else if (sm.phase === 'roundEnd' && sm.nextAsk) { due = sm.nextAsk.until; delay = 150 + 450 * me; } // hết giờ chọn chơi ván sau: ghế thấp gửi trước
     else if (sm.phase === 'playing') {
       due = g.paused ? 0 : g.autoPassAt != null ? g.autoPassAt : g.turnExpiresAt; // ván còn dừng theo luật cũ → chạy tiếp ngay
       delay = me === g.turn ? 150 : 900 + 400 * ((me - g.turn + 4) % 4);
@@ -1203,7 +1228,7 @@ function SimTransport(onState, onError, onConn, onChat) {
     const now = Date.now();
     switch (msg.type) {
       case 'ready': return sm.setReady(seat, msg.on !== false, now, rng);
-      case 'watch': return sm.setWatch(seat, msg.on !== false);
+      case 'watch': return sm.setWatch(seat, msg.on !== false, now);
       case 'play': return sm.play(seat, msg.cards, now);
       case 'pass': return sm.pass(seat, now);
       case 'vote': return sm.vote(seat, msg.yes === true, now, rng);
@@ -1680,10 +1705,16 @@ function chatStatusHtml() {
   const readyBtn = r[me] ? `<button class="btn ok" data-act="unready">✓ Sẵn sàng</button>` : `<button class="btn primary" data-act="ready">Sẵn sàng</button>`;
   const present = S.slots.filter((x, i) => S.presentMask != null ? S.presentMask & (1 << i) : x.claimed && x.online).length;
   const nReady = r.filter(Boolean).length;
-  if (S.phase === 'lobby' || !g) return { cls: '', html: `<span class="tx2">Phòng chờ · <b>${nReady}/${present}</b> sẵn sàng</span>${present >= 2 ? readyBtn : ''}` };
+  if (S.phase === 'lobby' || !g) {
+    const la = S.lobbyAsk || { until: null, choice: {} }, ch = la.choice || {};
+    const nPlay = S.slots.filter((s, i) => s.claimed && s.online && ch[i] === true).length;
+    const tx = la.until != null ? 'Phòng chờ · chia bài sau <span data-sec></span>' : `Phòng chờ · <b>${nPlay}</b> người chọn Chơi`;
+    return { cls: '', html: `<span class="tx2">${tx}</span>${ch[me] === true ? '' : '<button class="btn primary" data-act="ready">Chơi</button>'}` };
+  }
   if (S.phase === 'roundEnd') {
     const st = g.settlement;
     const win = st && st.winner != null ? `<b>${esc(seatName(st.winner))}</b> ${winWord(st)}` : 'Ván hòa';
+    if (S.nextAsk) return { cls: '', html: `<span class="tx2">Ván ${S.gameNo} xong · ${win}</span>${S.nextAsk.choice[me] === true ? '' : '<button class="btn primary" data-act="nextYes">Chơi ván sau</button>'}` };
     return { cls: '', html: `<span class="tx2">Ván ${S.gameNo} xong · ${win} · ${nReady}/${present}</span>${readyBtn}` };
   }
   if (g.active && !g.active[me]) return { cls: '', html: `<span class="tx2">Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span>` };
@@ -1797,16 +1828,45 @@ function readyBlock() {
   };
 }
 
+// Phòng chờ: mỗi người chọn Chơi / Không chơi (đổi ý được). Đủ 2 người (đang có mặt) chọn Chơi thì đếm 10 giây rồi chia;
+// ai cũng chọn xong thì chia luôn. Ai chưa chọn lúc hết giờ thì nghỉ ván đó. Người vắng không ai phải chờ.
 function lobby() {
-  const rb = readyBlock();
+  const la = S.lobbyAsk || { until: null, choice: {} }, ch = la.choice || {};
+  const state = (i) => { const s = S.slots[i]; if (!s.claimed || !s.online) return 'off'; return ch[i] === true ? 'y' : ch[i] === false ? 'n' : 'w'; };
+  const chips = S.slots.map((s, i) => {
+    const c = state(i);
+    const st = c === 'y' ? '✓ Chơi' : c === 'n' ? '✕ Nghỉ' : c === 'off' ? 'Vắng' : 'Đang chọn';
+    return `<div class="lb-c ${c} ${i === S.me ? 'me' : ''}" data-seat="${i}">${esc(s.name)}<span class="st">${st}</span></div>`;
+  }).join('');
+  const mine = state(S.me), counting = la.until != null;
+  const seats = [0, 1, 2, 3];
+  const nPlay = seats.filter((i) => state(i) === 'y').length;
+  const nOn = seats.filter((i) => state(i) !== 'off').length;
+  const waiting = seats.filter((i) => i !== S.me && state(i) === 'w').map((i) => esc(S.slots[i].name));
+  const offline = !SIM && !connected;
+  const status = offline ? 'Đang kết nối lại…'
+    : counting ? `Chia bài sau ${secHtml()} · ai chưa chọn sẽ nghỉ`
+    : nOn < 2 ? 'Chờ thêm người vào phòng'
+    : mine === 'w' ? 'Chọn <b>Chơi</b> hoặc <b>Không chơi</b>'
+    : mine === 'n' ? 'Bạn nghỉ ván này · đổi ý được tới lúc chia bài'
+    : nPlay < 2 ? 'Cần thêm một người chọn Chơi'
+    : waiting.length ? `Chờ <b>${waiting.join(', ')}</b> chọn` : 'Đang chia bài…';
+  const busy = pending === 'ready' || pending === 'watch';
+  const dis = offline || busy ? 'disabled' : '';
+  const op = S.nextOpener;
+  const opener = op != null ? `<b>${esc(seatName(op))}</b> đi trước` : `Ai có <b>3♠</b> đi trước`;
   return `<div class="lobby-wrap" data-p>
-    <div class="panel" style="animation:none" data-p>
+    <div class="panel lb-panel" style="animation:none" data-p>
+      ${counting ? '<div class="lb-bar"><div data-bar></div></div>' : ''}
       <h2>Chào ${esc(S.slots[S.me].name)}</h2>
-      <p class="subt">${rb.iWatch ? 'Bạn đang chỉ xem: không được chia bài, không tính tiền. Vẫn chat được.' : `Bài được chia khi mọi người có mặt cùng bấm.${S.gamesUntilReseat === 0 ? ' Chỗ ngồi sẽ được bốc ngẫu nhiên.' : ''}`}</p>
-      ${rb.chips}
-      <div class="row">${rb.btn.replace('style="flex:2"', 'style="flex:1;min-height:54px;font-size:16px"')}</div>
-      ${rb.watchLink}
-      ${rb.cap}
+      <p class="subt">Đủ 2 người chọn Chơi thì đếm 10 giây rồi chia bài.${S.gamesUntilReseat === 0 ? ' Chỗ ngồi sẽ được bốc ngẫu nhiên.' : ''}</p>
+      <div class="lb-chips">${chips}</div>
+      <div class="lb-act">
+        <button class="btn lb-no ${mine === 'n' ? 'sel' : ''} ${pending === 'watch' ? 'busy' : ''}" data-act="watchOn" ${dis}>${mine === 'n' ? '✕ ' : ''}Không chơi</button>
+        <button class="btn lb-yes ${mine === 'y' ? 'sel' : mine === 'n' ? '' : 'primary'} ${pending === 'ready' ? 'busy' : ''}" data-act="ready" ${dis}>${mine === 'y' ? '✓ ' : ''}Chơi${counting ? ` <span class="cnt2">${secHtml()}</span>` : ''}</button>
+      </div>
+      <p class="lb-st">${status}</p>
+      <p class="cap">${opener} · <button class="lnk" data-act="rules">Luật chơi</button></p>
     </div>
     <div class="row" style="margin-top:12px">
       ${chatBtn('btn ibtn-lg')}
@@ -2224,7 +2284,7 @@ function rulesSheet() {
       <li><b>Báo tới lượt:</b> bàn chuyển đỏ, rung và kêu "ting"; còn 5 giây thì nhắc lần nữa. Tắt âm hoặc bật báo khi ở app khác trong menu ⋯.</li>
       <li><b>Thời gian:</b> 20 giây mỗi lượt. Không có bài chặn thì tự bỏ sau 10 giây. Offline vẫn tính giờ, hết giờ là bỏ lượt.</li>
       <li><b>Chỗ ngồi:</b> bốc ngẫu nhiên ở ván đầu mỗi phiên, sau đó cứ ${E.SEAT_GAMES} ván bốc lại một lần (có thể trùng chỗ cũ). Lượt đi theo chỗ ngồi: người bên phải đánh tiếp.</li>
-      <li><b>Chỉ xem:</b> ai online nhưng không muốn chơi thì bấm "Không chơi, chỉ xem". Bàn chia bài như thiếu người; người xem không thấy bài người khác, không tính tiền, vẫn chat được. Bấm "Vào chơi" để chơi lại từ ván sau.</li>
+      <li><b>Chơi / Không chơi:</b> ở phòng chờ và lúc hết ván, mỗi người chọn Chơi hoặc Không chơi (đổi ý được). Đủ 2 người chọn Chơi thì đếm 10 giây rồi chia; ai cũng chọn xong thì chia luôn; ai chưa chọn thì nghỉ ván đó. Người nghỉ không thấy bài người khác, không tính tiền, vẫn chat được.</li>
       <li><b>Thiếu người:</b> vẫn chia 4 phần, phần người vắng bị bỏ. Có người vào hoặc rời thì cả nhóm bấm lại.</li>
     </ul>
   </div></div>`;
@@ -2235,6 +2295,7 @@ function rulesSheet() {
 // Vẽ sẵn đúng độ dài → mỗi lần vẽ lại (chọn bài, có người vào lại…) thanh thời gian không nhảy về đầy rồi tụt lại.
 function timerNow() {
   const g = S && S.game;
+  if (S && S.phase === 'lobby' && S.lobbyAsk && S.lobbyAsk.until != null) { const remain = Math.max(0, S.lobbyAsk.until - now()); return { remain, pct: Math.min(100, (remain / E.LOBBY_ASK_MS) * 100), auto: false, next: true, lobby: true }; }
   if (S && S.phase === 'roundEnd' && S.nextAsk) { const remain = Math.max(0, S.nextAsk.until - now()); return { remain, pct: Math.min(100, (remain / E.NEXT_ASK_MS) * 100), auto: false, next: true }; }
   if (!g || S.phase !== 'playing') return { remain: 0, pct: 0, auto: false };
   // đang chờ tự bỏ lượt: đồng hồ đếm theo mốc tự bỏ (10s) thay vì cả lượt
@@ -2251,8 +2312,8 @@ function syncTimerAnims() {
   const els = document.querySelectorAll('[data-ring],[data-bar]');
   if (!els.length) return;
   const g = S && S.game, t = timerNow(), play = !!(g && S.phase === 'playing') || !!t.next;
-  const total = t.next ? E.NEXT_ASK_MS : t.vote ? E.REDEAL_VOTE_MS : t.auto ? E.AUTOPASS_MS : E.TURN_MS;
-  const key = !play ? 'x' : t.next ? 'n' + S.nextAsk.until : g.paused ? 'p' + t.remain : t.vote ? 'v' + g.vote.until : (t.auto ? 'a' + g.autoPassAt : 't' + g.turnExpiresAt);
+  const total = t.lobby ? E.LOBBY_ASK_MS : t.next ? E.NEXT_ASK_MS : t.vote ? E.REDEAL_VOTE_MS : t.auto ? E.AUTOPASS_MS : E.TURN_MS;
+  const key = !play ? 'x' : t.lobby ? 'l' + S.lobbyAsk.until : t.next ? 'n' + S.nextAsk.until : g.paused ? 'p' + t.remain : t.vote ? 'v' + g.vote.until : (t.auto ? 'a' + g.autoPassAt : 't' + g.turnExpiresAt);
   const p = Math.min(1, t.remain / total);
   els.forEach((el) => {
     if (el.__tk === key) return;
@@ -2267,8 +2328,8 @@ function syncTimerAnims() {
 const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 function tickTimers() {
   const g = S && S.game;
-  const asking = !!(S && S.phase === 'roundEnd' && S.nextAsk);
-  if (!g || (S.phase !== 'playing' && !asking)) return;
+  const asking = !!(S && ((S.phase === 'roundEnd' && S.nextAsk) || (S.phase === 'lobby' && S.lobbyAsk && S.lobbyAsk.until != null)));
+  if (!S || (S.phase !== 'playing' && !asking) || (!g && !asking)) return;
   const { remain, auto, vote } = timerNow();
   const sec = `${Math.ceil(remain / 1000)}s`, low = remain < 5000;
   document.querySelectorAll('[data-sec]').forEach((el) => setText(el, sec));
@@ -2310,8 +2371,8 @@ document.addEventListener('click', (e) => {
       T.send({ type: 'claim', seat: i, force: el.dataset.act === 'claimForce' });
       break;
     }
-    case 'ready': sendAct('ready', { type: 'ready', on: true }); break;
-    case 'watchOn': sendAct('watch', { type: 'watch', on: true }); if (S.phase !== 'lobby') showToast('Ván sau bạn chỉ xem · bấm "Vào chơi" để chơi lại'); break;
+    case 'ready': if (S.phase === 'lobby' && S.lobbyAsk && S.lobbyAsk.choice[S.me] === true) break; sendAct('ready', { type: 'ready', on: true }); break;
+    case 'watchOn': if (S.phase === 'lobby' && S.lobbyAsk && S.lobbyAsk.choice[S.me] === false) break; sendAct('watch', { type: 'watch', on: true }); if (S.phase !== 'lobby') showToast('Ván sau bạn chỉ xem · bấm "Vào chơi" để chơi lại'); break;
     case 'watchOff': sendAct('watch', { type: 'watch', on: false }); break;
     case 'unready': sendAct('ready', { type: 'ready', on: false }); break;
     case 'release': if (confirm('Rời slot này để chọn người khác?')) { modal = null; T.send({ type: 'release' }); } break;
