@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261210c', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261211a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -647,6 +647,30 @@
   .actions .btn.keep { font-weight: 800; }
   .actions .vlock { grid-column: 2 / 4; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 14px; border: 1px dashed var(--line); color: var(--muted); font-size: 14.5px; padding: 0 10px; }
   .actions .vlock.y b { color: #57d98f; } .actions .vlock.n b { color: #ff9393; }
+
+  /* ===== Hết ván: 10 giây chọn Chơi / Không chơi ván sau (đổi ý được) ===== */
+  .resbar.nx { position: relative; overflow: hidden; }
+  .resbar .nx-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(255,255,255,.06); }
+  .resbar .nx-bar > div { height: 100%; background: var(--gold); transform-origin: 0 50%; will-change: transform; }
+  .resbar .nx-bar > div.low { background: #ff8a8a; }
+  .resbar .nx-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 10px; }
+  .resbar .nc { display: flex; align-items: center; justify-content: center; gap: 2px; height: 28px; border-radius: 10px; font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden;
+    background: rgba(0,0,0,.22); border: 1px solid var(--line); color: var(--muted); }
+  .resbar .nc.empty { visibility: hidden; }
+  .resbar .nc.off { opacity: .55; }
+  .resbar .nc.y { background: #2f9e62; border-color: #2f9e62; color: #fff; }
+  .resbar .nc.n { background: rgba(194,54,62,.22); border-color: rgba(255,120,120,.45); color: #ffb3b3; }
+  .resbar .nc.me { box-shadow: inset 0 0 0 1.5px rgba(245,196,81,.7); }
+  .resbar .nc .dots { display: inline-flex; gap: 2px; margin-left: 3px; } .resbar .nc .dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; animation: vdot 1.2s infinite; }
+  .resbar .nc .dots i:nth-child(2) { animation-delay: .2s; } .resbar .nc .dots i:nth-child(3) { animation-delay: .4s; }
+  .resbar.nx .r3 .btn { white-space: nowrap; min-width: 0; overflow: hidden; }
+  .resbar .r3 .nx-no { flex: 1; }
+  .resbar .r3 .nx-yes { flex: 1.6; }
+  .resbar .r3 .nx-yes .cnt2 { margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: rgba(0,0,0,.16); font-size: 13px; font-weight: 800; }
+  .resbar .r3 .nx-no.sel { background: rgba(194,54,62,.28); border-color: rgba(255,120,120,.6); color: #ffc2c2; }
+  .resbar .r3 .nx-yes.sel { background: #2f9e62; border-color: #2f9e62; color: #fff; }
+  .resbar .nx-lock { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1px dashed var(--line); color: var(--muted); font-size: 14.5px; white-space: nowrap; overflow: hidden; }
+  @media (max-height: 600px) { .resbar .nx-chips { margin: 5px 0 6px; } .resbar .nc { height: 26px; } }
 </style>
 </head>
 <body>
@@ -655,7 +679,7 @@
 <div id="chatLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261210c';
+import * as E from './engine.mjs?v=20261211a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -904,7 +928,8 @@ const { SuggestionEngine: SE, cardLabel, RANKS, SUITS, rankOf, suitOf, isRed, fo
 // ================= TRANSPORT =================
 const params = new URLSearchParams(location.search);
 const SIM = window.__TLMB_SIM__ || params.has('sim') || location.protocol === 'file:';
-if ((SIM || window.__FIREBASE_SDK__) && params.has('novote')) globalThis.__TLMB_VOTE_MS = 0; // bộ test cũ: bỏ bước chọn chia lại
+if ((SIM || window.__FIREBASE_SDK__) && params.has('novote')) { globalThis.__TLMB_VOTE_MS = 0; globalThis.__TLMB_NEXT_MS = 0; } // bộ test cũ: bỏ bước chọn chia lại / chọn chơi ván sau
+const ASK_FLOW = globalThis.__TLMB_NEXT_MS !== 0; // hết ván hỏi "chơi ván sau?" (tắt chỉ trong bộ test cũ)
 const ROOM = ((location.pathname.match(/\/room\/([\w-]+)/) || [])[1] || params.get('room') || 'tlmb-fixed-4p').replace(/[^a-z0-9-]/gi, '').slice(0, 40);
 const FB_SDK = window.__FIREBASE_SDK__ || 'https://www.gstatic.com/firebasejs/12.18.0';
 let FB_CONFIG = null;
@@ -961,7 +986,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261210c'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261211a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1116,9 +1141,13 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
     if (!node) return;
     const sm = smNow();
     const g = sm.game, me = sm.seatOfToken(uid);
-    if (sm.phase !== 'playing' || !g || me < 0) return;
-    const due = g.paused ? 0 : g.autoPassAt != null ? g.autoPassAt : g.turnExpiresAt; // ván còn dừng theo luật cũ → chạy tiếp ngay
-    const delay = me === g.turn ? 150 : 900 + 400 * ((me - g.turn + 4) % 4);
+    if (!g || me < 0) return;
+    let due, delay;
+    if (sm.phase === 'roundEnd' && sm.nextAsk) { due = sm.nextAsk.until; delay = 150 + 450 * me; } // hết giờ chọn chơi ván sau: ghế thấp gửi trước
+    else if (sm.phase === 'playing') {
+      due = g.paused ? 0 : g.autoPassAt != null ? g.autoPassAt : g.turnExpiresAt; // ván còn dừng theo luật cũ → chạy tiếp ngay
+      delay = me === g.turn ? 150 : 900 + 400 * ((me - g.turn + 4) % 4);
+    } else return;
     if (serverNow() < due + delay) return;
     const key = `${sm.version}:${due}`;
     if (key === tickKey && Date.now() - tickAt < 4000) return;
@@ -1178,11 +1207,12 @@ function SimTransport(onState, onError, onConn, onChat) {
       case 'play': return sm.play(seat, msg.cards, now);
       case 'pass': return sm.pass(seat, now);
       case 'vote': return sm.vote(seat, msg.yes === true, now, rng);
+      case 'next': return sm.chooseNext(seat, msg.play === true, now, rng);
       default: return { ok: true };
     }
   };
   setInterval(() => {
-    const changed = sm.tick(Date.now());
+    const changed = sm.tick(Date.now(), rng);
     if (sim.follow && sm.phase === 'playing' && sim.seat !== sm.game.turn) { sim.seat = sm.game.turn; return emit(); }
     if (changed) emit();
   }, 200);
@@ -1330,6 +1360,7 @@ function onState(st) {
     if (!mine && lastTurnMine) { titleAlert(false); clearTurnNotice(); }
     lastTurnMine = mine;
     keepAwake();
+    if (prev && prev.phase === 'roundEnd' && prev.nextAsk && st.phase === 'lobby') showToast('Chưa đủ người chơi ván sau · về phòng chờ');
     if (prev && dealId(prev) !== dealId(st)) { selected.clear(); if (sortMode === 'custom') sortMode = 'rank'; handOrder = []; }
     if (prev && prev.gameNo === st.gameNo && prev.game && (g.redeals || 0) > (prev.game.redeals || 0)) showToast(`Cả bàn đồng ý · chia lại${g.redeals > 1 ? ` (lần ${g.redeals})` : ''}`);
     // vừa chọn xong không chia lại: dòng kết quả giữa bàn hiện một lúc rồi tự tắt
@@ -1937,6 +1968,9 @@ function board() {
 // Đang không chơi ván này (chỉ xem hoặc vào muộn): thẻ thay cho tay bài
 function watchCard() {
   const iWatch = !!S.slots[S.me].watch;
+  if (iWatch && ASK_FLOW) return `<div class="watchcard"><div class="t1">${icon('eye')}Bạn nghỉ ván này</div>
+    <div class="t2">Không thấy bài người khác · không tính tiền · vẫn chat được</div>
+    <div class="t2">Hết ván sẽ hỏi bạn có chơi ván sau không</div></div>`;
   if (iWatch) return `<div class="watchcard"><div class="t1">${icon('eye')}Bạn đang xem ván này</div>
     <div class="t2">Không thấy bài người khác · không tính tiền · vẫn chat được</div>
     <button class="btn join" data-act="watchOff">Vào chơi từ ván sau</button></div>`;
@@ -1971,6 +2005,28 @@ function resultBar() {
   const chips = S.slots.map((x, i) => `<span class="rdm ${r[i] ? 'on' : ''} ${present[i] || x.watch ? '' : 'off'} ${x.watch ? 'watch' : ''} ${i === S.me ? 'me' : ''}">${r[i] ? '✓ ' : x.watch ? '👁 ' : ''}${esc(x.name)}</span>`).join('');
   const rb = readyBlock();
   const head = st.winner != null ? `<b>★ ${esc(seatName(st.winner))}</b> ${winWord(st)}` : 'Ván hòa';
+  const nx = S.nextAsk;
+  if (nx) {
+    // chọn chơi / không chơi ván sau (đổi ý được). Khuôn cố định chiều cao: chọn gì cũng không làm bàn phía trên co giãn.
+    const ch = nx.choice || {}, mine = ch[S.me];
+    const nchips = S.slots.map((x, i) => {
+      if (!x.claimed) return '<span class="nc empty"></span>';
+      const c = ch[i];
+      return `<span class="nc ${c === true ? 'y' : c === false ? 'n' : ''} ${i === S.me ? 'me' : ''} ${x.online ? '' : 'off'}">${c === true ? '✓ ' : c === false ? '✕ ' : ''}${esc(x.name)}${c == null ? '<i class="dots"><i></i><i></i><i></i></i>' : ''}</span>`;
+    }).join('');
+    const busy = pending === 'next';
+    const act = S.me < 0 ? '<div class="nx-lock"><span>Mọi người đang chọn chơi ván sau</span></div>'
+      : `<button class="btn nx-no ${mine === false ? 'sel' : ''}" data-act="nextNo" ${busy ? 'disabled' : ''}>${mine === false ? '✕ ' : ''}Không chơi</button>`
+      + `<button class="btn nx-yes ${mine === true ? 'sel' : mine === false ? '' : 'primary'}" data-act="nextYes" ${busy ? 'disabled' : ''}>${mine === true ? '✓ ' : ''}Chơi ván sau <span class="cnt2">${secHtml()}</span></button>`;
+    return `<div class="resbar nx" data-p>
+    <div class="nx-bar"><div data-bar></div></div>
+    <div class="r1"><span class="t">Ván ${S.gameNo} · ${head}</span><span class="mynet ${tone(myNet)}">${money(myNet)}</span><button class="lnk2" data-act="result">Chi tiết</button></div>
+    ${whyLine(st, g.chops)}
+    <div class="nx-chips">${nchips}</div>
+    ${S.gamesUntilReseat === 0 ? '<div class="note2">↻ Ván sau bốc lại chỗ ngồi</div>' : ''}
+    <div class="r3">${chatBtn()}${act}</div>
+  </div>`;
+  }
   return `<div class="resbar" data-p>
     <div class="r1"><span class="t">Ván ${S.gameNo} · ${head}</span><span class="mynet ${tone(myNet)}">${money(myNet)}</span><button class="lnk2" data-act="result">Chi tiết</button></div>
     ${whyLine(st, g.chops)}
@@ -2147,7 +2203,7 @@ function menuSheet() {
     ${canNotify() ? `<button class="mi" data-act="toggleNotify">${icon('bell')}Báo khi đang ở app khác<span class="sw ${notifyOn && Notification.permission === 'granted' ? 'on' : ''}"></span></button>` : ''}
     <button class="mi" data-act="rules">${icon('book')}Luật chơi<span class="sub">${S.seatPicked ? (S.gamesUntilReseat ? `đổi chỗ sau ${S.gamesUntilReseat} ván` : 'ván sau đổi chỗ') : ''}</span></button>
     <button class="mi" data-act="share">${icon('share')}Mời vào phòng</button>
-    ${T.exportGames ? `<button class="mi" data-act="exportGames">${icon('history')}Tải dữ liệu các ván<span class="sub">để phân tích lối chơi</span></button>` : ''}
+    ${T.exportGames ? `<button class="mi" data-act="exportGames">${icon('history')}Tải dữ liệu các ván</button>` : ''}
     <button class="mi" data-act="release" ${playing ? 'disabled' : ''}>${icon('user')}Đổi người trên máy này${playing ? '<span class="sub">sau ván</span>' : ''}</button>
     <button class="mi" data-act="newSession" ${playing ? 'disabled' : ''}>${icon('plus')}Phiên mới<span class="sub">${playing ? 'sau ván' : 'bảng tiền riêng'}</span></button>
     <p class="cap">Phiên: ${esc(ROOM)}</p>
@@ -2179,6 +2235,7 @@ function rulesSheet() {
 // Vẽ sẵn đúng độ dài → mỗi lần vẽ lại (chọn bài, có người vào lại…) thanh thời gian không nhảy về đầy rồi tụt lại.
 function timerNow() {
   const g = S && S.game;
+  if (S && S.phase === 'roundEnd' && S.nextAsk) { const remain = Math.max(0, S.nextAsk.until - now()); return { remain, pct: Math.min(100, (remain / E.NEXT_ASK_MS) * 100), auto: false, next: true }; }
   if (!g || S.phase !== 'playing') return { remain: 0, pct: 0, auto: false };
   // đang chờ tự bỏ lượt: đồng hồ đếm theo mốc tự bỏ (10s) thay vì cả lượt
   if (g.vote) { const remain = Math.max(0, g.vote.until - now()); return { remain, pct: Math.min(100, (remain / E.REDEAL_VOTE_MS) * 100), auto: false, vote: true }; }
@@ -2193,16 +2250,16 @@ const barHtml = () => '<div class="bar"><div data-bar></div></div>'; // thanh ch
 function syncTimerAnims() {
   const els = document.querySelectorAll('[data-ring],[data-bar]');
   if (!els.length) return;
-  const g = S && S.game, play = !!(g && S.phase === 'playing');
-  const t = timerNow(), total = t.vote ? E.REDEAL_VOTE_MS : t.auto ? E.AUTOPASS_MS : E.TURN_MS;
-  const key = !play ? 'x' : g.paused ? 'p' + t.remain : t.vote ? 'v' + g.vote.until : (t.auto ? 'a' + g.autoPassAt : 't' + g.turnExpiresAt);
+  const g = S && S.game, t = timerNow(), play = !!(g && S.phase === 'playing') || !!t.next;
+  const total = t.next ? E.NEXT_ASK_MS : t.vote ? E.REDEAL_VOTE_MS : t.auto ? E.AUTOPASS_MS : E.TURN_MS;
+  const key = !play ? 'x' : t.next ? 'n' + S.nextAsk.until : g.paused ? 'p' + t.remain : t.vote ? 'v' + g.vote.until : (t.auto ? 'a' + g.autoPassAt : 't' + g.turnExpiresAt);
   const p = Math.min(1, t.remain / total);
   els.forEach((el) => {
     if (el.__tk === key) return;
     el.__tk = key;
     if (el.__ta) { el.__ta.cancel(); el.__ta = null; }
     el.style.transform = `scaleX(${p.toFixed(4)})`;
-    if (!play || g.paused || !el.animate || t.remain <= 0) return;
+    if (!play || (!t.next && g.paused) || !el.animate || t.remain <= 0) return;
     const lead = Math.max(0, t.remain - total); // còn nhiều hơn cả lượt (đang chia bài / bốc chỗ): giữ đầy, tới đúng mốc mới tụt dần
     el.__ta = el.animate([{ transform: `scaleX(${p.toFixed(4)})` }, { transform: 'scaleX(0)' }], { duration: t.remain - lead, delay: lead, easing: 'linear', fill: 'both' });
   });
@@ -2210,14 +2267,15 @@ function syncTimerAnims() {
 const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 function tickTimers() {
   const g = S && S.game;
-  if (!g || S.phase !== 'playing') return;
+  const asking = !!(S && S.phase === 'roundEnd' && S.nextAsk);
+  if (!g || (S.phase !== 'playing' && !asking)) return;
   const { remain, auto, vote } = timerNow();
   const sec = `${Math.ceil(remain / 1000)}s`, low = remain < 5000;
   document.querySelectorAll('[data-sec]').forEach((el) => setText(el, sec));
   document.querySelectorAll('[data-bar]').forEach((el) => { if (el.classList.contains('low') !== low) el.classList.toggle('low', low); });
-  if (app.classList.contains('turn-low') !== (low && !vote)) app.classList.toggle('turn-low', low && !vote);
+  if (app.classList.contains('turn-low') !== (low && !vote && !asking)) app.classList.toggle('turn-low', low && !vote && !asking);
   syncTimerAnims();
-  const mineNow = !vote && S.me >= 0 && g.turn === S.me && !(g.active && !g.active[S.me]);
+  const mineNow = !vote && !asking && S.me >= 0 && g.turn === S.me && !(g.active && !g.active[S.me]);
   const cs = chatLayer && chatLayer.querySelector('.chat-status'); if (cs) cs.classList.toggle('low', mineNow && remain < 5000);
   if (mineNow && !auto && !g.paused && remain < 5000 && remain > 0 && remindedFor !== g.turnExpiresAt) {
     remindedFor = g.turnExpiresAt; buzz([60, 80, 60]); ting(2);
@@ -2279,6 +2337,11 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'pass': selected.clear(); sendAct('pass', { type: 'pass' }); break;
+    case 'nextYes': case 'nextNo': {
+      const want = el.dataset.act === 'nextYes';
+      if (!pending && S.nextAsk && S.nextAsk.choice[S.me] !== want) sendAct('next', { type: 'next', play: want });
+      break;
+    }
     case 'voteYes': case 'voteNo': if (!pending) sendAct('vote', { type: 'vote', yes: el.dataset.act === 'voteYes' }); break;
     case 'toggleSound': soundOn = !soundOn; prefSet('sound', soundOn); unlockAudio(); if (soundOn) setTimeout(() => ting(1), 60); render(); break;
     case 'toggleNotify': {
