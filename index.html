@@ -2133,11 +2133,7 @@ function whyLine(st, chops) {
 function shameOf() {
   const g = S.game, st = (g && g.settlement) || {};
   if (S.phase !== 'roundEnd' || !g || !g.voteEnd || g.voteEnd.by == null || st.winner == null || g.voteEnd.by === st.winner) return null;
-  const seat = g.voteEnd.by, l = st.lines && st.lines.find((x) => x.seat === seat);
-  const chopped = (g.chops || []).some((c) => c.victim === seat);
-  const heavy = (l && (l.cards >= 8 || l.cong || (l.thoi && l.thoi.length))) || chopped;
-  const text = heavy ? 'Tự tin quá đà' : l && l.cards >= 4 ? 'Bài đẹp mà thua' : 'Giữ bài để thua';
-  return { seat, text };
+  return { seat: g.voteEnd.by, text: 'Này thì không chia lại' };
 }
 const shameHtml = (sh, big = false) => `<div class="shame ${big ? 'big' : ''}" aria-label="${sh.text}">🤡 ${sh.text}</div>`;
 
