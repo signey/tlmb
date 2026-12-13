@@ -1,0 +1,371 @@
+// Phân tích ván Tiến Lên — dùng chung cho trang Thống kê (stats.html) và luồng mô phỏng (stats-worker.mjs).
+// Đầu vào: biên bản từng ván do app ghi ở games/{phòng}/{số ván} (trường d = JSON biên bản).
+import * as E from './engine.mjs?v=20261211b';
+
+export const NAMES = ['Tùng', 'Việt', 'VA', 'Duy'];
+export const RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'];
+export const SUITS = ['♠', '♣', '♦', '♥'];
+export const R = (c) => c >> 2;
+export const two = (c) => R(c) === 12;
+export const cardLabel = (c) => RANKS[R(c)] + SUITS[c & 3];
+export const isRed = (c) => (c & 3) >= 2;
+export const SESSION_GAP = 45 * 60 * 1000; // nghỉ quá 45 phút = sang buổi chơi mới
+export const FAST_MS = 2000; // bỏ lượt trong 2 giây = "bỏ nhanh"
+
+// Điểm bài lúc chia: 3 × số lá 2 + số lá A + 3 × số tứ quý (không tính tứ quý 2), +2 nếu có từ 3 đôi thông.
+export function handScore(hand) {
+  const cnt = new Array(13).fill(0);
+  for (const c of hand) cnt[R(c)]++;
+  let s = 3 * cnt[12] + cnt[11];
+  for (let r = 0; r < 12; r++) if (cnt[r] === 4) s += 3;
+  let run = 0, best = 0;
+  for (let r = 0; r < 12; r++) { run = cnt[r] >= 2 ? run + 1 : 0; best = Math.max(best, run); }
+  if (best >= 3) s += 2;
+  return s;
+}
+
+// ===== Chuẩn hoá biên bản =====
+export function gameId(room, no) { return `${room}/${String(no).padStart(6, '0')}`; }
+export function normalize(room, rec) {
+  if (!rec || !Array.isArray(rec.hands0) || !Array.isArray(rec.moves) || !rec.result) return null;
+  const seats = [0, 1, 2, 3].filter((i) => rec.active[i]);
+  return {
+    id: gameId(room, rec.no), room, no: rec.no, v: rec.v, t0: rec.dealtAt, t1: rec.endAt || rec.dealtAt,
+    names: rec.names || NAMES, seats, np: seats.length, rec,
+    winner: rec.result.winner, delta: rec.result.delta, score: rec.hands0.map((h) => (h && h.length ? handScore(h) : null)),
+  };
+}
+
+// Gộp các ván của mọi phòng lên một dòng thời gian (mỗi lúc chỉ có 1 ván diễn ra), tách buổi theo khoảng nghỉ.
+export function buildTimeline(list) {
+  const games = list.filter(Boolean).sort((a, b) => a.t0 - b.t0 || (a.room < b.room ? -1 : 1) || a.no - b.no);
+  const sessions = [];
+  let cur = null;
+  games.forEach((g, i) => {
+    g.idx = i;
+    if (!cur || g.t0 - cur.t1 > SESSION_GAP) { cur = { id: sessions.length, t0: g.t0, t1: g.t1, games: [], rooms: new Set() }; sessions.push(cur); }
+    cur.games.push(g); cur.t1 = Math.max(cur.t1, g.t1); cur.rooms.add(g.room); g.session = cur.id;
+  });
+  return { games, sessions };
+}
+
+// ===== Chơi lại từng nước bằng engine để biết trên tay còn gì lúc ra quyết định =====
+export function setupMachine(rec) {
+  let sm, tries = 0;
+  do {
+    sm = new E.RoomStateMachine('r');
+    for (let i = 0; i < 4; i++) { sm.claim(i, 'u' + i); sm.setOnline(i, true, rec.dealtAt); }
+    sm.seatOrder = rec.order; sm.gameNo = rec.no - 1;
+    sm.deal(rec.dealtAt, E.seededRng(1000 + tries++), { active: rec.active, reseated: false, redeals: rec.redeals });
+  } while (sm.phase !== 'playing' && tries < 20);
+  const g = sm.game;
+  g.hands = rec.hands0.map((h) => [...h]);
+  g.firstGame = rec.firstGame; g.opener = g.turn = g.lastSeat = rec.opener;
+  g.mustInclude = rec.firstGame ? Math.min(...rec.hands0.flat()) : null;
+  g.vote = null;
+  return sm;
+}
+export function applyMove(sm, rec, m) {
+  return m.k === 'x'
+    ? sm.pass(m.s, rec.dealtAt + m.t, { reason: m.why === 'stuck' ? 'manual' : m.why })
+    : sm.play(m.s, m.c, rec.dealtAt + m.t, { auto: !!m.auto });
+}
+const loosen = (hand) => {
+  const multi = E.SuggestionEngine.allCombos(hand).filter((c) => c.length >= 2);
+  const inC = new Set(multi.flat());
+  return new Set(hand.filter((c) => !inC.has(c) && !two(c)));
+};
+
+// Phân loại tình huống khó trước nước đi k (trạng thái sm đang ngay trước nước đó).
+// h2: bàn là lá đơn, chỉ còn 2 chặn được · brk: phải tách đôi/sảnh mới chặn · ov2: đối thủ ra 2, mình có 2 lớn hơn · lead: mở vòng khi còn ≥8 lá, có bộ và có lá rác
+export function classify(sm, seat) {
+  const g = sm.game, hand = E.sortCards(g.hands[seat]), legal = sm.movesFor(seat), t = g.table;
+  if (t && t.combo.type === 'single' && legal.length) {
+    const loose = loosen(hand);
+    const sing = legal.filter((x) => x.cards.length === 1 && !two(x.cards[0])).sort((a, b) => a.top - b.top);
+    const tw = legal.filter((x) => x.cards.length === 1 && two(x.cards[0])).sort((a, b) => a.top - b.top);
+    if (two(t.combo.top)) {
+      if (tw.length && !legal.some((x) => x.cards.length === 4)) return { typ: 'ov2', alts: { act: tw[0].cards, pass: null } };
+    } else if (!sing.length && tw.length) return { typ: 'h2', alts: { act: tw[0].cards, pass: null } };
+    else if (sing.length && !sing.some((x) => loose.has(x.cards[0]))) return { typ: 'brk', alts: { act: sing[0].cards, pass: null } };
+  } else if (!t && legal.length && hand.length >= 8) {
+    const loose = loosen(hand);
+    const combos = legal.filter((x) => x.cards.length >= 2 && !x.cards.some(two)).sort((a, b) => a.top - b.top);
+    const ls = legal.filter((x) => x.cards.length === 1 && loose.has(x.cards[0])).sort((a, b) => a.top - b.top);
+    if (combos.length && ls.length) return { typ: 'lead', alts: { act: combos[0].cards, pass: ls[0].cards } };
+  }
+  return null;
+}
+export function chosenOf(typ, m) {
+  if (m.k === 'x') return 'pass';
+  if (typ === 'lead') return m.c.length >= 2 ? 'act' : m.c.length === 1 ? 'pass' : null;
+  if (typ === 'brk') return m.c.length === 1 && !two(m.c[0]) ? 'act' : null;
+  return m.c.length === 1 && two(m.c[0]) ? 'act' : null;
+}
+
+// Chơi lại một ván, rút ra mọi thứ cần cho bảng thói quen. Kết quả nhỏ, lưu được.
+export function analyzeGame(g) {
+  const rec = g.rec, out = { id: g.id, ok: true, err: null, dec: [], passes: [], faces: [], thinks: [], pairsDealt: {}, pairsKept: {} };
+  for (const s of g.seats) {
+    const cnt = {}; rec.hands0[s].forEach((c) => { if (!two(c)) cnt[R(c)] = (cnt[R(c)] || 0) + 1; });
+    out.pairsDealt[s] = Object.keys(cnt).filter((r) => cnt[r] >= 2).map(Number);
+    out.pairsKept[s] = new Set();
+  }
+  let sm;
+  try { sm = setupMachine(rec); } catch (e) { return { ...out, ok: false, err: 'setup' }; }
+  let prevT = null, singleLead = null; // singleLead: { by, rank, done }
+  for (const [k, m] of rec.moves.entries()) {
+    const g2 = sm.game, s = m.s, t = g2.table;
+    const think = prevT == null ? null : m.t - prevT;
+    let c = null;
+    try { c = classify(sm, s); } catch { c = null; }
+    const legal = sm.movesFor(s);
+    if (c) {
+      const hand = g2.hands[s];
+      out.dec.push({ k, s, typ: c.typ, chosen: chosenOf(c.typ, m), hand: hand.length, n2: hand.filter(two).length,
+        owner: t ? g2.hands[g2.lastSeat].length : null, minOpp: Math.min(...g2.active.map((a, i) => (a && i !== s ? g2.hands[i].length : 99))),
+        rank: t ? R(t.combo.top) : null, think, np: g.np });
+    }
+    if (m.k === 'x' && t && think != null && m.why === 'manual' && t.combo.type === 'single' && !two(t.combo.top)) {
+      out.passes.push({ s, had: legal.length > 0, think });
+    }
+    if (think != null && !m.auto && m.k !== 'x' && m.why !== 'timeout') out.thinks.push({ s, think, lead: !t });
+    // lọt: ai đó vừa mở lá đơn (không phải 2) → người tiếp theo bỏ hay chặn (chỉ tính tới người đầu tiên chặn)
+    if (singleLead && !singleLead.done && t && t.seat === singleLead.by && s !== singleLead.by) {
+      out.faces.push({ s, rank: singleLead.rank, passed: m.k === 'x' });
+      if (m.k !== 'x') singleLead.done = true;
+    }
+    if (m.k !== 'x' && m.c.length >= 2 && new Set(m.c.map(R)).size === 1 && out.pairsKept[s]) out.pairsKept[s].add(R(m.c[0]));
+    const r = applyMove(sm, rec, m);
+    if (!r.ok) { out.ok = false; out.err = `nước ${k}: ${r.code || 'lỗi'}`; break; }
+    singleLead = !t && m.k !== 'x' && m.c.length === 1 && !two(m.c[0]) ? { by: s, rank: R(m.c[0]), done: false } : singleLead && sm.game.table ? singleLead : null;
+    prevT = m.t;
+  }
+  for (const s of g.seats) out.pairsKept[s] = out.pairsDealt[s].filter((r) => out.pairsKept[s].has(r)).length;
+  return out;
+}
+
+// ===== Tổng hợp theo khoảng ván đang chọn =====
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+const median = (a) => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+
+// Mức thắng "theo bài": khả năng thắng mỗi ván tỉ lệ exp(k × điểm bài); k chọn cho khớp nhất với các ván đang xét.
+export function fitK(games) {
+  if (games.length < 30) return 0.33;
+  const ll = (k) => games.reduce((t, g) => {
+    const z = g.seats.reduce((a, s) => a + Math.exp(k * g.score[s]), 0);
+    return t + k * g.score[g.winner] - Math.log(z);
+  }, 0);
+  let best = 0.33, bv = -Infinity;
+  for (let k = 0; k <= 1.2001; k += 0.01) { const v = ll(k); if (v > bv) { bv = v; best = k; } }
+  return Math.round(best * 100) / 100;
+}
+export const pWin = (g, s, k) => { const z = g.seats.reduce((a, x) => a + Math.exp(k * g.score[x]), 0); return Math.exp(k * g.score[s]) / z; };
+
+export function summarize(games, anal) {
+  const k = fitK(games);
+  const P = {};
+  const get = (s) => (P[s] ||= { s, name: NAMES[s], games: 0, wins: 0, exp: 0, net: 0, winAmt: [], lossAmt: [], heavy: 0, losses: 0, left: [], oppLeft: [],
+    score: [], locks: 0, lockScore: [], otherScore: [], opens: 0, openWins: 0, pairsDealt: 0, pairsKept: 0, think: [], chopsMade: 0, chopsTaken: 0, twos: 0 });
+  let strongerWon = 0, strongerKnown = 0, op2 = 0, op2w = 0;
+  for (const g of games) {
+    const rec = g.rec, top = Math.max(...g.seats.map((s) => g.score[s])), strong = g.seats.filter((s) => g.score[s] === top);
+    if (strong.length === 1) { strongerKnown++; if (strong[0] === g.winner) strongerWon++; }
+    if (g.np === 2 && !rec.firstGame) { op2++; if (rec.opener === g.winner) op2w++; }
+    for (const s of g.seats) {
+      const p = get(s), d = g.delta[s];
+      p.games++; p.net += d; p.exp += pWin(g, s, k); p.score.push(g.score[s]); p.twos += rec.hands0[s].filter(two).length;
+      if (g.winner === s) { p.wins++; p.winAmt.push(d); p.oppLeft.push(mean(g.seats.filter((x) => x !== s).map((x) => rec.left[x].length))); }
+      else { p.losses++; p.lossAmt.push(d); p.left.push(rec.left[s].length); if (rec.left[s].length >= 8) p.heavy++; }
+      if (rec.voteBy === s) { p.locks++; p.lockScore.push(g.score[s]); } else p.otherScore.push(g.score[s]);
+      if (rec.opener === s && !rec.firstGame) { p.opens++; if (g.winner === s) p.openWins++; }
+    }
+    for (const c of rec.result.chops || []) { if (P[c.by]) P[c.by].chopsMade++; if (P[c.victim]) P[c.victim].chopsTaken++; }
+    const a = anal.get(g.id);
+    if (a) {
+      for (const s of g.seats) { get(s).pairsDealt += a.pairsDealt[s].length; get(s).pairsKept += a.pairsKept[s]; }
+      for (const t of a.thinks) if (P[t.s]) P[t.s].think.push(t.think);
+    }
+  }
+  const players = Object.values(P).sort((a, b) => b.games - a.games).map((p) => ({
+    s: p.s, name: p.name, games: p.games, wins: p.wins, exp: p.exp, dev: p.wins - p.exp, net: p.net,
+    avgWin: mean(p.winAmt), avgLoss: mean(p.lossAmt), heavy: p.heavy, losses: p.losses, left: mean(p.left), oppLeft: mean(p.oppLeft),
+    score: mean(p.score), lockPct: p.games ? (100 * p.locks) / p.games : null, locks: p.locks, lockScore: mean(p.lockScore), otherScore: mean(p.otherScore),
+    opens: p.opens, openWins: p.openWins, pairPct: p.pairsDealt ? (100 * p.pairsKept) / p.pairsDealt : null, pairsDealt: p.pairsDealt, pairsKept: p.pairsKept,
+    think: median(p.think) == null ? null : median(p.think) / 1000, chopsMade: p.chopsMade, chopsTaken: p.chopsTaken, twos: p.twos,
+  }));
+  // cặp đấu tay đôi
+  const pairs = {};
+  for (const g of games) {
+    if (g.np !== 2) continue;
+    const [a, b] = g.seats, key = `${a}-${b}`, x = (pairs[key] ||= { a, b, games: 0, winsA: 0, expA: 0, netA: 0, scoreA: [], scoreB: [], locksA: 0, locksB: 0, opensA: 0 });
+    x.games++; if (g.winner === a) x.winsA++; x.expA += pWin(g, a, k); x.netA += g.delta[a];
+    x.scoreA.push(g.score[a]); x.scoreB.push(g.score[b]);
+    if (g.rec.voteBy === a) x.locksA++; if (g.rec.voteBy === b) x.locksB++;
+    if (g.rec.opener === a) x.opensA++;
+  }
+  const pairList = Object.values(pairs).sort((p, q) => q.games - p.games).map((x) => ({ ...x, scoreA: mean(x.scoreA), scoreB: mean(x.scoreB) }));
+  const t0 = games.length ? games[0].t0 : null, t1 = games.length ? games[games.length - 1].t1 : null;
+  const playMs = games.reduce((t, g) => t + Math.max(0, g.t1 - g.t0), 0);
+  return { k, players, pairs: pairList, n: games.length, n2: games.filter((g) => g.np === 2).length, t0, t1, playMs,
+    strongerWon, strongerKnown, op2, op2w };
+}
+
+// Thói quen: tỉ lệ chọn ở từng tình huống, ghi "làm/gặp".
+const rk = (r) => (r == null ? null : r <= 4 ? 'r37' : r <= 8 ? 'r8j' : r <= 10 ? 'rqk' : r === 11 ? 'ra' : null);
+export function habits(games, anal) {
+  const H = {}, cell = (s, key, sub) => { const p = (H[s] ||= {}); const x = (p[key] ||= {}); return (x[sub] ||= { n: 0, d: 0 }); };
+  const T = {}, tell = (s) => (T[s] ||= { fast: 0, fastClean: 0, slow: 0, slowHad: 0, had: [], none: [], face: {} });
+  for (const g of games) {
+    const a = anal.get(g.id); if (!a) continue;
+    for (const d of a.dec) {
+      if (d.chosen == null) continue;
+      const act = d.chosen === 'act' ? 1 : 0, subs = ['all'];
+      if (d.typ === 'h2') { const r = rk(d.rank); if (r) subs.push(r); subs.push(d.hand >= 8 ? 'early' : 'late'); subs.push(d.n2 >= 2 ? 'n2many' : 'n2one'); }
+      if (d.typ === 'brk' || d.typ === 'ov2') subs.push(d.owner != null && d.owner <= 4 ? 'oppLow' : d.owner != null && d.owner >= 9 ? 'oppHigh' : 'oppMid');
+      if (d.typ === 'lead') subs.push(d.minOpp <= 3 ? 'oppLow' : 'oppHigh');
+      for (const sub of subs) { const c = cell(d.s, d.typ, sub); c.n++; c.d += act; }
+    }
+    for (const p of a.passes) {
+      const t = tell(p.s);
+      if (p.think <= FAST_MS) { t.fast++; if (!p.had) t.fastClean++; } else { t.slow++; if (p.had) t.slowHad++; }
+      (p.had ? t.had : t.none).push(p.think);
+    }
+    for (const f of a.faces) { const t = tell(f.s), r = rk(f.rank) || 'r37'; const x = (t.face[r] ||= { n: 0, d: 0 }); x.n++; if (f.passed) x.d++; }
+  }
+  const tells = Object.fromEntries(Object.entries(T).map(([s, t]) => [s, { ...t, medHad: median(t.had) == null ? null : median(t.had) / 1000, medNone: median(t.none) == null ? null : median(t.none) / 1000 }]));
+  return { H, tells };
+}
+
+// ===== Mô phỏng =====
+// Chiến thuật cơ bản cho máy (có ngẫu nhiên), giống bản dùng trong các lần phân tích trước.
+export function policy(sm, seat, rnd, p2 = 0.35) {
+  const g = sm.game, hand = g.hands[seat], legal = sm.movesFor(seat);
+  const fin = legal.find((m) => m.cards.length === hand.length);
+  if (fin) return fin.cards;
+  const opps = g.active.map((a, i) => (a && i !== seat ? g.hands[i].length : 99));
+  const minOpp = Math.min(...opps);
+  const loose = loosen(hand);
+  const no2 = legal.filter((m) => !m.cards.some(two));
+  if (!g.table) {
+    if (!legal.length) return null;
+    const combos = no2.filter((m) => m.cards.length >= 2).sort((a, b) => a.top - b.top);
+    const singles = no2.filter((m) => m.cards.length === 1).sort((a, b) => a.top - b.top);
+    if (minOpp <= 1) { if (combos.length) return combos[0].cards; if (singles.length) return singles[singles.length - 1].cards; return legal[0].cards; }
+    if (combos.length && (rnd() < 0.45 || !singles.length)) return combos[0].cards;
+    const ls = singles.filter((m) => loose.has(m.cards[0]));
+    if (ls.length) return (rnd() < 0.8 ? ls[0] : ls[Math.floor(rnd() * ls.length)]).cards;
+    if (singles.length) return singles[0].cards;
+    return legal.sort((a, b) => a.top - b.top)[0].cards;
+  }
+  if (!legal.length) return null;
+  const owner = g.hands[g.lastSeat] ? g.hands[g.lastSeat].length : 13;
+  const urgent = owner <= 3 || hand.length <= 4;
+  const tt = g.table.combo;
+  if (tt.type === 'single' && two(tt.top)) {
+    const q = legal.find((m) => m.cards.length === 4); if (q) return q.cards;
+    const h = legal.filter((m) => m.cards.length === 1).sort((a, b) => a.top - b.top);
+    if (h.length && (urgent || rnd() < 0.5)) return h[0].cards;
+    return null;
+  }
+  const cheap = no2.filter((m) => m.cards.length > 1 || loose.has(m.cards[0])).sort((a, b) => a.top - b.top);
+  if (cheap.length) return rnd() < 0.92 || urgent ? cheap[0].cards : null;
+  const brk = no2.slice().sort((a, b) => a.top - b.top);
+  if (brk.length) return urgent || rnd() < 0.5 ? brk[0].cards : null;
+  const w2 = legal.filter((m) => m.cards.some(two)).sort((a, b) => a.top - b.top);
+  const n2 = hand.filter(two).length;
+  if (w2.length && (urgent || n2 >= 2 || hand.length <= 6 || rnd() < p2)) return w2[0].cards;
+  return null;
+}
+function act(sm, seat, cards, now) {
+  if (cards) { const r = sm.play(seat, cards, now, {}); if (r.ok) return true; }
+  let r = sm.pass(seat, now, { reason: 'manual' });
+  if (!r.ok) r = sm.pass(seat, now, { reason: 'offline' });
+  return r.ok;
+}
+function playOut(sm, rnd, now) {
+  let n = 0;
+  while (sm.phase === 'playing' && n++ < 500) {
+    now += 300;
+    const g = sm.game;
+    if (g.vote) { sm.tick(g.vote.until, rnd); continue; }
+    const s = g.turn;
+    if (!act(sm, s, policy(sm, s, rnd), now)) return false;
+  }
+  return sm.phase !== 'playing';
+}
+function restore(snap) {
+  const sm = new E.RoomStateMachine('r', JSON.parse(snap));
+  sm.slots.forEach((x) => { x.online = !!x.token; }); sm.game.paused = false; sm.game.pauseRemain = null;
+  return sm;
+}
+// Chấm một ván: mỗi tình huống khó, cho máy chơi tiếp K lần theo từng lựa chọn; và cho máy đánh lại cả ván từ lúc chia K2 lần.
+export function simGame(g, K = 24, K2 = 100, seed = 0) {
+  const rec = g.rec, dec = [];
+  let sm = setupMachine(rec);
+  for (const [k, m] of rec.moves.entries()) {
+    const c = classify(sm, m.s);
+    if (c) {
+      const snap = JSON.stringify(sm), res = {};
+      for (const [a, cards] of Object.entries(c.alts)) {
+        const vals = [];
+        for (let i = 0; i < K; i++) {
+          const x = restore(snap), rnd = E.seededRng(seed + 7919 * rec.no + 104729 * k + i + (a === 'act' ? 0 : 50000)), l0 = x.ledger[m.s];
+          let now = Math.max(x.game.turnStartedAt || x.game.dealtAt || 0, 1) + 300;
+          if (!act(x, m.s, cards, now)) continue;
+          if (!playOut(x, rnd, now)) continue;
+          vals.push(x.ledger[m.s] - l0);
+        }
+        res[a] = vals.length ? mean(vals) : null; res[a + 'Win'] = vals.length ? vals.filter((v) => v > 0).length / vals.length : null;
+        res[a + 'Sd'] = vals.length > 1 ? Math.sqrt(vals.reduce((t, v) => t + (v - res[a]) ** 2, 0) / (vals.length - 1)) : null; res[a + 'N'] = vals.length;
+      }
+      const hand = sm.game.hands[m.s];
+      dec.push({ k, s: m.s, typ: c.typ, chosen: chosenOf(c.typ, m), evAct: res.act, evPass: res.pass, winAct: res.actWin, winPass: res.passWin,
+        sdAct: res.actSd, sdPass: res.passSd, n: Math.min(res.actN, res.passN), hand: hand.length, n2: hand.filter(two).length,
+        owner: sm.game.table ? sm.game.hands[sm.game.lastSeat].length : null, rank: sm.game.table ? R(sm.game.table.combo.top) : null });
+    }
+    const r = applyMove(sm, rec, m);
+    if (!r.ok) break;
+  }
+  // máy đánh lại cả ván với đúng bài đã chia và đúng người đi trước
+  const bvb = { n: 0, wins: {}, money: {} };
+  g.seats.forEach((s) => { bvb.wins[s] = 0; bvb.money[s] = 0; });
+  for (let i = 0; i < K2; i++) {
+    const x = setupMachine(rec); x.game.turnExpiresAt = rec.dealtAt + 1e9;
+    const rnd = E.seededRng(seed + 55555 + 7919 * rec.no + i), l0 = x.ledger.slice();
+    if (!playOut(x, rnd, rec.dealtAt + 1000)) continue;
+    bvb.n++;
+    g.seats.forEach((s) => { const d = x.ledger[s] - l0[s]; bvb.money[s] += d; if (d > 0) bvb.wins[s]++; });
+  }
+  return { id: g.id, K, K2, dec, bvb };
+}
+
+// Gộp kết quả mô phỏng của nhiều ván: mỗi người × mỗi loại tình huống.
+export function simSummary(results) {
+  const S = {}, add = (s, typ, sub, d) => { const p = ((S[s] ||= {})[typ] ||= {}); const x = (p[sub] ||= { n: 0, did: 0, better: 0, gains: [], cost: 0 }); return x; };
+  const B = {};
+  for (const r of results) {
+    for (const d of r.dec) {
+      if (d.evAct == null || d.evPass == null || d.chosen == null) continue;
+      const diff = d.evAct - d.evPass, subs = ['all'];
+      if (d.typ === 'h2') { const q = rk(d.rank); if (q) subs.push(q); subs.push(d.hand >= 8 ? 'early' : 'late'); }
+      if (d.typ === 'brk' || d.typ === 'ov2') subs.push(d.owner != null && d.owner <= 4 ? 'oppLow' : d.owner != null && d.owner >= 9 ? 'oppHigh' : 'oppMid');
+      for (const sub of subs) {
+        const x = add(d.s, d.typ, sub);
+        x.n++; if (d.chosen === 'act') x.did++; if (diff > 0) x.better++;
+        x.gains.push(d.chosen === 'act' ? 0 : diff); // lời thêm nếu lần này "luôn làm"
+        x.cost += (d.chosen === 'act' ? -diff : diff) > 0 ? Math.abs(diff) : 0; // tiền mất so với lựa chọn tốt hơn
+      }
+    }
+    for (const [s, w] of Object.entries(r.bvb.wins)) {
+      const b = (B[s] ||= { games: 0, botWins: 0, botMoney: 0 });
+      b.games++; b.botWins += w / Math.max(1, r.bvb.n); b.botMoney += r.bvb.money[s] / Math.max(1, r.bvb.n);
+    }
+  }
+  for (const p of Object.values(S)) for (const t of Object.values(p)) for (const x of Object.values(t)) {
+    const g = x.gains, m = mean(g), sd = g.length > 1 ? Math.sqrt(g.reduce((a, v) => a + (v - m) ** 2, 0) / (g.length - 1)) : null;
+    x.gain = m; x.se = sd != null ? sd / Math.sqrt(g.length) : null; x.total = g.reduce((a, v) => a + v, 0);
+    x.clear = x.se != null && x.n >= 5 && Math.abs(m) > 2 * x.se; delete x.gains;
+  }
+  return { S, B };
+}

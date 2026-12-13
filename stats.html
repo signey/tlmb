@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d241b">
+<title>Thống kê Tiến Lên</title>
+<style>
+  :root {
+    --bg: #0d241b; --panel: #143327; --panel2: #1a3f31; --line: rgba(255,255,255,.1); --fg: #eef4ef; --mut: #9fb8ab; --gold: #f2c14e;
+    --ok: #6fd08c; --bad: #ff7b7b; --red: #ff6b6b; --r: 12px;
+    --p0: #f2c14e; --p1: #5ec8f2; --p2: #ff8a80; --p3: #a5d66f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  button, select, input { font: inherit; color: inherit; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 12px 12px 80px; }
+  header.top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  header.top h1 { font-size: 20px; margin: 0; flex: 1; min-width: 160px; }
+  .status { width: 100%; color: var(--mut); font-size: 13px; }
+  .status.err { color: var(--bad); }
+  .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: rgba(255,255,255,.25); }
+  .btn.pri { background: var(--gold); color: #2a1d00; border-color: transparent; font-weight: 700; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.sm { padding: 4px 9px; font-size: 13px; }
+  .filters { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0 8px; border-bottom: 1px solid var(--line); margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .frow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  select, input[type=datetime-local], input[type=number] { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; min-width: 0; }
+  select.scope { flex: 1; min-width: 220px; }
+  .chip { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 11px; cursor: pointer; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+  .chip.on { background: var(--panel2); border-color: rgba(255,255,255,.35); }
+  .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .flab { color: var(--mut); font-size: 13px; }
+  .sel { font-size: 13px; color: var(--mut); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .sel b { color: var(--fg); }
+  .range { display: none; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .range.open { display: flex; }
+  nav.tabs { display: flex; gap: 4px; margin: 12px 0 4px; overflow-x: auto; }
+  nav.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--mut); cursor: pointer; white-space: nowrap; font-size: 15px; }
+  nav.tabs button.on { color: var(--fg); border-bottom-color: var(--gold); font-weight: 600; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; margin-top: 12px; min-width: 0; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .note { color: var(--mut); font-size: 13px; margin: 2px 0 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
+  .tile .l { color: var(--mut); font-size: 12px; }
+  .tile .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tile .s { color: var(--mut); font-size: 12px; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--mut); font-weight: 500; font-size: 12px; white-space: normal; vertical-align: bottom; min-width: 56px; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); z-index: 1; }
+  td.c { text-align: center; }
+  .pos { color: var(--ok); } .neg { color: var(--bad); } .mut { color: var(--mut); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: 0; }
+  .heat { border-radius: 6px; padding: 3px 6px; display: inline-block; min-width: 54px; }
+  .heat small { display: block; font-size: 11px; color: var(--mut); }
+  .verdict { font-size: 12px; }
+  .chart { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .chart svg { display: block; width: 100%; }
+  .chart text { fill: var(--mut); font-size: 11px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--mut); margin: 6px 0; }
+  .tip { position: absolute; pointer-events: none; background: #0a1d15; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12px; white-space: nowrap; z-index: 3; }
+  .glist { display: flex; flex-direction: column; }
+  .grow { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); cursor: pointer; align-items: center; }
+  .grow:hover { background: rgba(255,255,255,.03); }
+  .grow .no { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .grow .meta { color: var(--mut); font-size: 13px; }
+  .grow .money { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .bar { height: 8px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--gold); width: 0; transition: width .2s; }
+  .empty { color: var(--mut); padding: 30px 8px; text-align: center; }
+  details summary { cursor: pointer; color: var(--mut); }
+  details ul { color: var(--mut); font-size: 13px; padding-left: 18px; }
+  .kv { display: flex; gap: 16px; flex-wrap: wrap; }
+  .kv div { display: flex; flex-direction: column; }
+  .kv b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  /* xem ván */
+  .ov { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 20; display: none; }
+  .ov.open { display: block; }
+  .sheet { position: absolute; inset: 0; margin: 0 auto; max-width: 820px; background: var(--bg); overflow-y: auto; padding: 0 12px 40px; }
+  .shead { position: sticky; top: 0; background: var(--bg); padding: 12px 0 8px; display: flex; gap: 8px; align-items: center; z-index: 2; border-bottom: 1px solid var(--line); }
+  .shead h2 { flex: 1; margin: 0; font-size: 17px; }
+  .seat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; margin-top: 8px; }
+  .seat.turn { border-color: var(--gold); }
+  .seat .nm { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; gap: 8px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 3px; }
+  .cd { background: #fbf7ee; color: #1b1b1b; border-radius: 5px; padding: 2px 5px; font-weight: 700; font-size: 14px; min-width: 30px; text-align: center; font-variant-numeric: tabular-nums; }
+  .cd.r { color: #c62828; }
+  .cd.gone { opacity: .22; }
+  .cd.just { outline: 2px solid var(--gold); }
+  .tbl { background: #6b1420; border-radius: var(--r); padding: 10px; margin-top: 8px; min-height: 58px; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; }
+  .tbl .who { font-size: 12px; color: #ffd9d9; }
+  .ctrl { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+  .ctrl input[type=range] { flex: 1; }
+  .mv { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; align-items: start; }
+  .mv.cur { background: rgba(242,193,78,.12); }
+  .mv .i { color: var(--mut); font-variant-numeric: tabular-nums; }
+  .mv .t { color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; font-size: 11px; border-radius: 6px; padding: 1px 6px; margin-left: 4px; background: rgba(255,255,255,.1); color: var(--fg); }
+  .tag.bad { background: rgba(255,123,123,.22); }
+  .tag.ok { background: rgba(111,208,140,.2); }
+  .mvsub { grid-column: 2 / 4; font-size: 12px; color: var(--mut); }
+  @media (max-width: 520px) { body { font-size: 14px; } .tile .v { font-size: 19px; } th, td { padding: 5px 6px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Thống kê Tiến Lên</h1>
+    <button class="btn sm" data-act="refresh">Cập nhật</button>
+    <button class="btn sm" data-act="import">Nạp file cũ</button>
+    <input type="file" id="file" accept=".json,application/json" multiple hidden>
+    <div class="status" id="status">Đang kết nối…</div>
+  </header>
+  <div class="filters" id="filters"></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="tong" class="on">Tổng quan</button>
+    <button data-tab="thoi">Thói quen</button>
+    <button data-tab="mp">Mô phỏng</button>
+    <button data-tab="van">Từng ván</button>
+  </nav>
+  <main id="view"></main>
+</div>
+<div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
+
+<script type="module">
+import * as C from './stats-core.mjs?v=20261213a';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const params = new URLSearchParams(location.search);
+const DEMO = params.get('demo'); // ?demo=a.json,b.json — đọc file thay cho Firebase (để thử)
+// Mã truy cập nằm trong link (#k=…). Firebase chỉ cho đọc dữ liệu khi máy này đã đăng ký đúng mã (xem firebase-rules.json).
+const hashK = new URLSearchParams(location.hash.slice(1)).get('k');
+if (hashK) { try { localStorage.setItem('tlmb-stats-k', hashK); } catch {} history.replaceState(null, '', location.pathname + location.search); }
+let KEY = hashK; try { KEY = KEY || localStorage.getItem('tlmb-stats-k'); } catch {}
+const COL = ['var(--p0)', 'var(--p1)', 'var(--p2)', 'var(--p3)'];
+const HEX = ['#f2c14e', '#5ec8f2', '#ff8a80', '#a5d66f'];
+const TZ = 'Asia/Ho_Chi_Minh';
+const fmtT = new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+const fmtD = new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit' });
+const hm = (t) => fmtT.format(t);
+const dm = (t) => fmtD.format(t).replace('Th ', 'T').replace(',', '');
+const k = (v) => (v == null || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.round(Math.abs(v) / 1000) + 'k');
+const ka = (v) => (v == null || isNaN(v) ? '—' : Math.round(Math.abs(v) / 1000) + 'k');
+const d1 = (v) => (v == null || isNaN(v) ? '—' : (+v).toFixed(1));
+const pct = (v) => (v == null || isNaN(v) ? '—' : Math.round(v) + '%');
+const sgn1 = (v) => (v == null || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1));
+const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+const short = (room) => room.replace(/^tlmb-/, '').replace(/^\d{8}-/, '');
+const dayKey = (t) => new Date(t + 7 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10); // ván sau nửa đêm (tới 6 giờ sáng) tính vào ngày hôm trước
+const pname = (s) => C.NAMES[s];
+const dotp = (s) => `<span class="dot" style="background:${COL[s]}"></span>`;
+
+// ===== Lưu tạm trên máy (IndexedDB): biên bản ván + kết quả mô phỏng, lần sau chỉ tải phần mới =====
+const idb = await new Promise((res) => {
+  try {
+    const r = indexedDB.open('tlmb-stats', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('games', { keyPath: 'id' }); d.createObjectStore('sim', { keyPath: 'key' }); d.createObjectStore('meta'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+  } catch { res(null); }
+});
+const store = (name, mode = 'readonly') => idb.transaction(name, mode).objectStore(name);
+const idbAll = (name) => (idb ? new Promise((res) => { const q = store(name).getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }) : Promise.resolve([]));
+const idbPut = (name, vals, key) => (idb ? new Promise((res) => { const tx = idb.transaction(name, 'readwrite'), s = tx.objectStore(name); (Array.isArray(vals) ? vals : [vals]).forEach((v) => (key ? s.put(v, key) : s.put(v))); tx.oncomplete = () => res(true); tx.onerror = () => res(false); }) : Promise.resolve(false));
+const idbGet = (name, key) => (idb ? new Promise((res) => { const q = store(name).get(key); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }) : Promise.resolve(undefined));
+
+// ===== Trạng thái =====
+const S = {
+  raw: new Map(), // id → { id, room, rec }
+  T: { games: [], sessions: [] }, anal: new Map(), sim: new Map(),
+  tab: 'tong', scope: null, room: 'all', players: [], sizes: [2, 3, 4], range: null, rangeOpen: false,
+  listN: 60, K: 24, running: null, prog: null,
+};
+try { Object.assign(S, JSON.parse(localStorage.getItem('tlmb-stats-ui') || '{}'), { running: null, prog: null }); } catch {}
+const saveUi = () => { try { localStorage.setItem('tlmb-stats-ui', JSON.stringify({ tab: S.tab, scope: S.scope, room: S.room, players: S.players, sizes: S.sizes, range: S.range, K: S.K })); } catch {} };
+const setStatus = (t, err = false) => { const el = $('#status'); el.textContent = t; el.classList.toggle('err', err); };
+
+function rebuild() {
+  const list = [...S.raw.values()].map((x) => C.normalize(x.room, x.rec)).filter(Boolean);
+  S.T = C.buildTimeline(list);
+  S.byId = new Map(S.T.games.map((g) => [g.id, g]));
+}
+function addRecords(room, recs) {
+  let n = 0;
+  for (const rec of recs) {
+    if (!rec || rec.no == null) continue;
+    const id = C.gameId(room, rec.no);
+    if (!S.raw.has(id)) n++;
+    S.raw.set(id, { id, room, rec });
+  }
+  return n;
+}
+
+// ===== Phạm vi đang chọn =====
+function days() {
+  const D = new Map();
+  for (const s of S.T.sessions) { const key = dayKey(s.t0); if (!D.has(key)) D.set(key, { key, t0: s.t0, sessions: [], n: 0 }); const d = D.get(key); d.sessions.push(s); d.n += s.games.length; }
+  return [...D.values()].sort((a, b) => b.t0 - a.t0);
+}
+function scopeGames() {
+  const sc = S.scope || 'all';
+  let gs = S.T.games;
+  if (sc.startsWith('d:')) gs = gs.filter((g) => dayKey(g.t0) === sc.slice(2));
+  else if (sc.startsWith('s:')) { const s = S.T.sessions[+sc.slice(2)]; gs = s ? s.games : []; }
+  return gs;
+}
+function selected() {
+  let gs = scopeGames();
+  if (S.room !== 'all') gs = gs.filter((g) => g.room === S.room);
+  gs = gs.filter((g) => S.sizes.includes(g.np) && S.players.every((p) => g.seats.includes(p)));
+  if (S.range) gs = gs.filter((g) => g.t0 >= S.range[0] && g.t0 <= S.range[1]);
+  return gs;
+}
+function analOf(gs) {
+  for (const g of gs) if (!S.anal.has(g.id)) S.anal.set(g.id, C.analyzeGame(g));
+  return S.anal;
+}
+
+// ===== Bộ lọc =====
+const toLocalInput = (t) => new Date(t + 7 * 3600e3).toISOString().slice(0, 16);
+const fromLocalInput = (v) => Date.parse(v + ':00Z') - 7 * 3600e3;
+function renderFilters() {
+  const D = days();
+  if (!S.scope || (S.scope !== 'all' && !scopeGames().length)) S.scope = D.length ? 'd:' + D[0].key : 'all';
+  const opts = [`<option value="all" ${S.scope === 'all' ? 'selected' : ''}>Tất cả · ${S.T.games.length} ván</option>`];
+  for (const d of D) {
+    opts.push(`<option value="d:${d.key}" ${S.scope === 'd:' + d.key ? 'selected' : ''}>${dm(d.t0)} · cả ngày · ${d.n} ván</option>`);
+    if (d.sessions.length > 1) for (const s of d.sessions) opts.push(`<option value="s:${s.id}" ${S.scope === 's:' + s.id ? 'selected' : ''}>&nbsp;&nbsp;· buổi ${hm(s.t0)}–${hm(s.t1)} · ${s.games.length} ván</option>`);
+  }
+  const sg = scopeGames(), rooms = [...new Set(sg.map((g) => g.room))];
+  if (S.room !== 'all' && !rooms.includes(S.room)) S.room = 'all';
+  const sel = selected();
+  const r0 = sg.length ? sg[0].t0 : Date.now(), r1 = sg.length ? sg[sg.length - 1].t0 : Date.now();
+  $('#filters').innerHTML = `
+    <div class="frow">
+      <select class="scope" data-f="scope" aria-label="Phạm vi">${opts.join('')}</select>
+      ${rooms.length > 1 ? `<select data-f="room" aria-label="Phòng"><option value="all">Mọi phòng (${rooms.length})</option>${rooms.map((r) => `<option value="${esc(r)}" ${S.room === r ? 'selected' : ''}>${esc(short(r))}</option>`).join('')}</select>` : ''}
+    </div>
+    <div class="frow">
+      <span class="frow"><span class="flab">Có mặt</span>${[0, 1, 2, 3].map((s) => `<button class="chip ${S.players.includes(s) ? 'on' : ''}" data-act="pl" data-s="${s}"><i style="background:${COL[s]}"></i>${pname(s)}</button>`).join('')}</span>
+      <span class="frow"><span class="flab">Bàn</span>${[2, 3, 4].map((n) => `<button class="chip ${S.sizes.includes(n) ? 'on' : ''}" data-act="sz" data-n="${n}">${n} người</button>`).join('')}</span>
+    </div>
+    <div class="sel">Đang xem <b>${sel.length}</b> ván${sel.length ? ` · ${dm(sel[0].t0)} ${hm(sel[0].t0)} → ${dm(sel[sel.length - 1].t1)} ${hm(sel[sel.length - 1].t1)}` : ''}
+      <button class="btn sm" data-act="rangeToggle">${S.range ? 'Sửa khoảng' : 'Chọn khoảng giờ'}</button>
+      ${S.range ? '<button class="btn sm" data-act="rangeClear">Bỏ khoảng</button>' : ''}</div>
+    <div class="range ${S.rangeOpen ? 'open' : ''}">
+      <span class="flab">Từ</span><input type="datetime-local" data-f="r0" value="${toLocalInput(S.range ? S.range[0] : r0)}">
+      <span class="flab">đến</span><input type="datetime-local" data-f="r1" value="${toLocalInput(S.range ? S.range[1] : r1)}">
+      <span class="flab">hoặc kéo chọn trên biểu đồ tiền</span>
+    </div>`;
+}
+
+// ===== Tổng quan =====
+function cumChart(gs) {
+  const el = document.createElement('div');
+  const seats = [0, 1, 2, 3].filter((s) => gs.some((g) => g.seats.includes(s)));
+  const W = Math.max(300, ($('#view').clientWidth || 600) - 30), H = 230, pl = 44, pr = 8, pt = 10, pb = 22;
+  const cum = seats.map(() => [0]);
+  gs.forEach((g) => seats.forEach((s, j) => cum[j].push(cum[j][cum[j].length - 1] + (g.seats.includes(s) ? g.delta[s] : 0))));
+  const all = cum.flat(), lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1;
+  const X = (i) => pl + ((W - pl - pr) * i) / Math.max(1, gs.length), Y = (v) => pt + ((H - pt - pb) * (hi - v)) / span;
+  const step = Math.pow(10, Math.floor(Math.log10(span / 3))), tick = [1, 2, 5, 10].map((m) => m * step).find((t) => span / t <= 5) || step;
+  let grid = '';
+  for (let v = Math.ceil(lo / tick) * tick; v <= hi; v += tick) grid += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,${v === 0 ? 0.35 : 0.08})"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${k(v)}</text>`;
+  let sess = '';
+  gs.forEach((g, i) => { if (i && (g.session !== gs[i - 1].session || g.room !== gs[i - 1].room)) sess += `<line x1="${X(i)}" x2="${X(i)}" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/><text x="${X(i) + 3}" y="${H - 6}">${hm(g.t0)}</text>`; });
+  const lines = seats.map((s, j) => `<polyline fill="none" stroke="${HEX[s]}" stroke-width="2" points="${cum[j].map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>`).join('');
+  el.className = 'chart';
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${grid}${sess}${lines}<text x="${pl}" y="${H - 6}">${gs.length ? hm(gs[0].t0) : ''}</text><rect class="brush" x="0" y="${pt}" width="0" height="${H - pt - pb}" fill="rgba(242,193,78,.18)"/><line class="hover" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.5)" visibility="hidden"/></svg><div class="tip" hidden></div>`;
+  const svg = el.querySelector('svg'), br = el.querySelector('.brush'), hv = el.querySelector('.hover'), tip = el.querySelector('.tip');
+  const idxAt = (ev) => { const r = svg.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * W; return Math.max(0, Math.min(gs.length - 1, Math.round(((x - pl) / (W - pl - pr)) * gs.length - 0.5))); };
+  let start = null;
+  svg.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'touch' && !ev.isPrimary) return; start = idxAt(ev); svg.setPointerCapture(ev.pointerId); });
+  svg.addEventListener('pointermove', (ev) => {
+    const i = idxAt(ev), g = gs[i]; if (!g) return;
+    hv.setAttribute('x1', X(i + 0.5)); hv.setAttribute('x2', X(i + 0.5)); hv.setAttribute('visibility', 'visible');
+    tip.hidden = false;
+    tip.innerHTML = `<b>#${g.no}</b> <span class="mut">${esc(short(g.room))} · ${dm(g.t0)} ${hm(g.t0)}</span><br>${seats.map((s, j) => `${dotp(s)}${pname(s)} ${k(cum[j][i + 1])}`).join('<br>')}`;
+    const r = svg.getBoundingClientRect(), px = ((X(i + 0.5)) / W) * r.width;
+    tip.style.left = Math.min(r.width - 150, Math.max(0, px + 10)) + 'px'; tip.style.top = '8px';
+    if (start != null) { const a = Math.min(start, i), b = Math.max(start, i); br.setAttribute('x', X(a)); br.setAttribute('width', Math.max(2, X(b + 1) - X(a))); }
+  });
+  svg.addEventListener('pointerleave', () => { hv.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+  svg.addEventListener('pointerup', (ev) => {
+    if (start == null) return;
+    const i = idxAt(ev), a = Math.min(start, i), b = Math.max(start, i); start = null;
+    if (b - a >= 2) { S.range = [gs[a].t0, gs[b].t0]; saveUi(); renderAll(); } else { br.setAttribute('width', 0); }
+  });
+  return { el, legend: `<div class="legend">${seats.map((s) => `<span>${dotp(s)}${pname(s)}</span>`).join('')}<span>Kéo ngang trên biểu đồ để chọn một khoảng ván</span></div>` };
+}
+function viewTong(gs) {
+  const A = analOf(gs), sm = C.summarize(gs, A);
+  const dur = sm.playMs / 60000;
+  const rows = sm.players.map((p) => `<tr><td>${dotp(p.s)}${pname(p.s)}</td><td>${p.games}</td><td>${p.wins}</td><td>${d1(p.exp)}</td><td class="${cls(p.dev)}">${sgn1(p.dev)}</td>
+    <td class="${cls(p.net)}">${k(p.net)}</td><td>${ka(p.avgWin)}</td><td>${ka(p.avgLoss)}</td><td>${p.heavy}/${p.losses}</td><td>${d1(p.left)}</td><td>${d1(p.oppLeft)}</td>
+    <td>${d1(p.score)}</td><td>${pct(p.lockPct)}</td><td>${d1(p.lockScore)}</td><td>${d1(p.otherScore)}</td><td>${p.openWins}/${p.opens}</td><td>${pct(p.pairPct)}</td><td>${d1(p.think)}</td><td>${p.chopsMade}/${p.chopsTaken}</td></tr>`).join('');
+  const prs = sm.pairs.map((x) => `<tr><td>${dotp(x.a)}${pname(x.a)} – ${dotp(x.b)}${pname(x.b)}</td><td>${x.games}</td><td>${x.winsA}–${x.games - x.winsA}</td><td>${d1(x.expA)}</td>
+    <td class="${cls(x.netA)}">${k(x.netA)}</td><td>${d1(x.scoreA)} / ${d1(x.scoreB)}</td><td>${x.locksA} / ${x.locksB}</td><td>${x.opensA} / ${x.games - x.opensA}</td></tr>`).join('');
+  const ch = cumChart(gs);
+  const box = document.createElement('div');
+  box.innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="l">Ván</div><div class="v">${sm.n}</div><div class="s">${sm.n2} ván 2 người</div></div>
+      <div class="tile"><div class="l">Thời gian đánh</div><div class="v">${dur < 60 ? Math.round(dur) + ' phút' : Math.floor(dur / 60) + 'g ' + String(Math.round(dur % 60)).padStart(2, '0') + 'p'}</div><div class="s">${Math.round((sm.playMs / Math.max(1, sm.n)) / 1000)} giây/ván</div></div>
+      <div class="tile"><div class="l">Bài mạnh hơn thắng</div><div class="v">${pct(sm.strongerKnown ? (100 * sm.strongerWon) / sm.strongerKnown : null)}</div><div class="s">${sm.strongerWon}/${sm.strongerKnown} ván</div></div>
+      <div class="tile"><div class="l">Người đi trước thắng</div><div class="v">${pct(sm.op2 ? (100 * sm.op2w) / sm.op2 : null)}</div><div class="s">${sm.op2w}/${sm.op2} ván 2 người</div></div>
+    </div>
+    <div class="card"><h2>Tiền cộng dồn</h2><div class="note">Mỗi điểm là một ván. Vạch đứt là chỗ sang buổi hoặc đổi phòng.</div><div id="cumbox"></div>${ch.legend}</div>
+    <div class="card"><h2>Từng người</h2>
+      <div class="note">“Theo bài” là số ván đáng thắng nếu chỉ tính bài lúc chia (hệ số ${sm.k}). “Lệch” = thắng thật − theo bài.</div>
+      <div class="scroll"><table><thead><tr><th>Người</th><th>Ván</th><th>Thắng</th><th>Theo bài</th><th>Lệch</th><th>Tiền</th><th>TB mỗi ván thắng</th><th>TB mỗi ván thua</th><th>Thua còn ≥8 lá</th><th>Lá còn khi thua</th><th>Đối thủ còn khi thắng</th>
+      <th>Điểm bài TB</th><th>Tự giữ ván</th><th>Bài khi giữ</th><th>Bài khi không</th><th>Đi trước: thắng/ván</th><th>Đánh đôi nguyên bộ</th><th>Giây nghĩ</th><th>Chặt/bị chặt</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    ${prs ? `<div class="card"><h2>Đấu tay đôi</h2><div class="note">Chỉ các ván 2 người. Số liệu ghi theo người đứng trước.</div>
+      <div class="scroll"><table><thead><tr><th>Cặp</th><th>Ván</th><th>Thắng–thua</th><th>Theo bài</th><th>Tiền</th><th>Điểm bài</th><th>Tự giữ ván</th><th>Đi trước</th></tr></thead><tbody>${prs}</tbody></table></div></div>` : ''}
+    <details class="card"><summary>Cách tính</summary><ul>
+      <li>Điểm bài = 3 × số lá 2 + số lá A + 3 × số tứ quý, cộng 2 nếu có từ 3 đôi thông. Chỉ để so ai được chia bài mạnh hơn.</li>
+      <li>Khả năng thắng mỗi ván tăng theo điểm bài (gấp khoảng ${Math.exp(sm.k).toFixed(2)} lần mỗi điểm), hệ số chọn cho khớp nhất với các ván đang xem (từ 30 ván trở lên).</li>
+      <li>“Tự giữ ván” là người bấm “Không chia lại” để giữ ván vừa chia. “Đánh đôi nguyên bộ”: trong các đôi/sám được chia (không tính 2), bao nhiêu được đánh ra nguyên bộ.</li>
+      <li>Giây nghĩ là trung vị, chỉ tính nước đánh do người bấm.</li></ul></details>`;
+  box.querySelector('#cumbox').appendChild(ch.el);
+  return box;
+}
+
+// ===== Thói quen =====
+const heat = (x, inv = false) => {
+  if (!x || !x.n) return '<span class="mut">—</span>';
+  const p = x.d / x.n, a = x.n < 5 ? 0 : 0.12 + 0.5 * (inv ? 1 - p : p);
+  return `<span class="heat" style="background:rgba(242,193,78,${a.toFixed(2)})">${Math.round(100 * p)}%<small>${x.d}/${x.n}</small></span>`;
+};
+function habitTable(H, seats, typ, cols, title, note) {
+  const has = seats.some((s) => H[s] && H[s][typ]);
+  if (!has) return '';
+  return `<div class="card"><h2>${title}</h2><div class="note">${note}</div><div class="scroll"><table><thead><tr><th>Người</th>${cols.map((c) => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>
+    ${seats.map((s) => `<tr><td>${dotp(s)}${pname(s)}</td>${cols.map((c) => `<td class="c">${heat(H[s] && H[s][typ] && H[s][typ][c[0]])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+function viewThoi(gs) {
+  const A = analOf(gs), { H, tells } = C.habits(gs, A);
+  const seats = [0, 1, 2, 3].filter((s) => gs.some((g) => g.seats.includes(s)));
+  const tl = seats.map((s) => { const t = tells[s] || {}; const f = t.face || {};
+    return `<tr><td>${dotp(s)}${pname(s)}</td><td class="c">${t.fast ? `${pct((100 * t.fastClean) / t.fast)}<br><small class="mut">${t.fastClean}/${t.fast}</small>` : '—'}</td>
+    <td class="c">${t.slow ? `${pct((100 * t.slowHad) / t.slow)}<br><small class="mut">${t.slowHad}/${t.slow}</small>` : '—'}</td><td>${d1(t.medHad)}s</td><td>${d1(t.medNone)}s</td>
+    <td class="c">${heat(f.r37)}</td><td class="c">${heat(f.r8j)}</td><td class="c">${heat(f.rqk)}</td><td class="c">${heat(f.ra)}</td></tr>`; }).join('');
+  const box = document.createElement('div');
+  box.innerHTML = `
+    ${habitTable(H, seats, 'h2', [['all', 'Tất cả'], ['r37', 'Bàn 3–7'], ['r8j', 'Bàn 8–J'], ['rqk', 'Bàn Q–K'], ['ra', 'Bàn A'], ['early', 'Mình còn ≥8 lá'], ['late', 'Còn ≤7 lá'], ['n2one', 'Có 1 lá 2'], ['n2many', 'Có ≥2 lá 2']],
+      'Chỉ còn 2 chặn được: tỉ lệ đánh 2', 'Đối thủ ra lá đơn (không phải 2), trên tay chỉ có 2 chặn được. Màu đậm = hay đánh 2. Ô dưới 5 lần không tô.')}
+    ${habitTable(H, seats, 'brk', [['all', 'Tất cả'], ['oppHigh', 'Đối thủ còn ≥9 lá'], ['oppMid', '5–8 lá'], ['oppLow', '≤4 lá']], 'Phải tách đôi/sảnh mới chặn được: tỉ lệ tách', 'Lá đơn chặn được đều nằm trong đôi, sám hoặc sảnh trên tay.')}
+    ${habitTable(H, seats, 'ov2', [['all', 'Tất cả'], ['oppHigh', 'Người ra 2 còn ≥9 lá'], ['oppMid', '5–8 lá'], ['oppLow', '≤4 lá']], 'Đối thủ ra 2, mình có 2 lớn hơn: tỉ lệ đè', 'Không tính lúc có tứ quý để chặt.')}
+    ${habitTable(H, seats, 'lead', [['all', 'Tất cả'], ['oppHigh', 'Đối thủ còn ≥4 lá'], ['oppLow', 'Đối thủ còn ≤3 lá']], 'Mở vòng khi còn ≥8 lá: tỉ lệ mở bằng bộ', 'Có cả bộ (đôi, sám, sảnh) lẫn lá rác để mở.')}
+    <div class="card"><h2>Tốc độ bấm và lá lọt</h2><div class="note">Chỉ xét lúc bàn là lá đơn không phải 2. “Bỏ nhanh” là bỏ lượt trong 2 giây. “Lọt” là bỏ lượt khi đối thủ vừa mở lá đơn hạng đó (màu đậm = dễ lọt).</div>
+      <div class="scroll"><table><thead><tr><th>Người</th><th>Bỏ nhanh mà thật sự không có gì</th><th>Bỏ chậm mà đang có bài chặn</th><th>Nghĩ khi có bài chặn</th><th>Nghĩ khi không có</th><th>Lọt 3–7</th><th>Lọt 8–J</th><th>Lọt Q–K</th><th>Lọt A</th></tr></thead><tbody>${tl}</tbody></table></div></div>`;
+  return box;
+}
+
+// ===== Mô phỏng =====
+let worker = null, job = 0;
+const simKey = (id, K) => `${id}|${K}`;
+function simFor(gs) { return gs.map((g) => S.sim.get(simKey(g.id, S.K))).filter(Boolean); }
+function runSim(gs, K, K2 = 100) {
+  const todo = gs.filter((g) => !S.sim.has(simKey(g.id, K)));
+  if (!todo.length) return;
+  if (!worker) {
+    worker = new Worker('./stats-worker.mjs?v=20261213a', { type: 'module' });
+    worker.onmessage = async (e) => {
+      const m = e.data; if (m.job !== job) return;
+      if (m.type === 'one') {
+        if (m.res) { const rec = { key: simKey(m.id, S.running.K), ...m.res }; S.sim.set(rec.key, rec); idbPut('sim', rec); }
+        S.prog = { i: m.i + 1, n: m.n }; updateProg();
+        if ((m.i + 1) % 10 === 0 || m.i + 1 === m.n) renderView();
+      } else if (m.type === 'done' || m.type === 'stopped') { S.running = null; S.prog = null; renderView(); }
+    };
+    worker.onerror = (e) => { setStatus('Mô phỏng lỗi: ' + (e.message || 'không chạy được trên trình duyệt này'), true); S.running = null; renderView(); };
+  }
+  job++;
+  S.running = { K, n: todo.length, t: Date.now() }; S.prog = { i: 0, n: todo.length };
+  worker.postMessage({ type: 'run', job, K, K2, games: todo.map((g) => ({ id: g.id, rec: g.rec, seats: g.seats, np: g.np, no: g.no })) });
+  renderView();
+}
+function updateProg() {
+  const el = document.getElementById('prog'); if (!el || !S.prog) return;
+  const p = S.prog, sec = (Date.now() - S.running.t) / 1000, left = p.i ? Math.round((sec / p.i) * (p.n - p.i)) : null;
+  el.querySelector('i').style.width = (100 * p.i) / p.n + '%';
+  const t = document.getElementById('progt'); if (t) t.textContent = `Đã chấm ${p.i}/${p.n} ván${left != null ? ` · còn khoảng ${left < 60 ? left + ' giây' : Math.round(left / 60) + ' phút'}` : ''}`;
+}
+const TYP = { h2: 'Chỉ còn 2 chặn được → đánh 2', brk: 'Phải tách bộ mới chặn → tách', ov2: 'Đối thủ ra 2 → đè bằng 2 lớn hơn', lead: 'Mở vòng (còn ≥8 lá) → mở bằng bộ' };
+const VERB = { h2: ['đánh 2', 'giữ 2'], brk: ['tách', 'giữ bộ'], ov2: ['đè', 'chờ'], lead: ['mở bộ', 'mở lá rác'] };
+function viewMp(gs) {
+  const res = simFor(gs), done = res.length, left = gs.length - done;
+  const seats = [0, 1, 2, 3].filter((s) => gs.some((g) => g.seats.includes(s)));
+  const box = document.createElement('div');
+  let html = `<div class="card"><h2>Mô phỏng các quyết định khó</h2>
+    <div class="note">Ở mỗi tình huống khó, máy chơi tiếp chính ván đó (giữ nguyên bài cả bàn) theo từng lựa chọn rồi so tiền trung bình. Máy còn đánh lại cả ván từ lúc chia để tách phần do bài với phần do cách đánh. Chạy ngay trên máy này; kết quả được lưu lại, lần sau không phải chạy lại.</div>
+    <div class="frow"><span class="flab">Độ kỹ</span>${[[16, 'Nhanh'], [24, 'Vừa'], [48, 'Kỹ']].map(([K, l]) => `<button class="chip ${S.K === K ? 'on' : ''}" data-act="K" data-k="${K}">${l} (${K} lần)</button>`).join('')}</div>
+    <p class="note" style="margin-top:8px">Đã chấm <b>${done}</b>/${gs.length} ván đang xem.</p>
+    ${S.running ? `<div class="bar" id="prog"><i></i></div><p class="note" id="progt"></p><button class="btn" data-act="simStop">Dừng</button>`
+      : left ? `<button class="btn pri" data-act="sim">Chấm ${left} ván còn lại</button> <span class="note">khoảng ${Math.max(1, Math.round((left * (S.K / 24) * 0.5)))}–${Math.max(2, Math.round(left * (S.K / 24) * 1.5))} phút tuỳ máy</span>` : ''}
+  </div>`;
+  if (done) {
+    const { S: SS, B } = C.simSummary(res);
+    for (const typ of ['h2', 'brk', 'ov2', 'lead']) {
+      const rows = seats.filter((s) => SS[s] && SS[s][typ] && SS[s][typ].all).map((s) => {
+        const x = SS[s][typ].all, [yes, no] = VERB[typ];
+        const v = !x.clear ? '<span class="mut">chưa rõ</span>' : x.gain > 0 ? `<span class="neg">nên ${yes} nhiều hơn</span>` : `<span class="pos">cách đang làm lời hơn</span>`;
+        return `<tr><td>${dotp(s)}${pname(s)}</td><td>${x.n}</td><td>${x.did} (${pct((100 * x.did) / x.n)})</td><td>${pct((100 * x.better) / x.n)}</td><td class="${cls(x.gain)}">${sgn1(x.gain / 1000)}k <small class="mut">±${d1(x.se / 1000)}</small></td><td>${k(-x.cost)}</td><td class="verdict">${v}</td></tr>`;
+      }).join('');
+      if (rows) html += `<div class="card"><h2>${TYP[typ]}</h2><div class="scroll"><table><thead><tr><th>Người</th><th>Gặp</th><th>Đã ${VERB[typ][0]}</th><th>${VERB[typ][0][0].toUpperCase() + VERB[typ][0].slice(1)} lời hơn ở</th><th>Nếu lần nào cũng ${VERB[typ][0]}</th><th>Tiền mất vì chọn kém hơn</th><th>Kết luận</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    }
+    const act = {};
+    for (const g of gs) { const r = S.sim.get(simKey(g.id, S.K)); if (!r) continue; for (const s of g.seats) { const a = (act[s] ||= { w: 0, m: 0 }); if (g.winner === s) a.w++; a.m += g.delta[s]; } }
+    const br = seats.filter((s) => B[s]).map((s) => { const b = B[s], a = act[s];
+      return `<tr><td>${dotp(s)}${pname(s)}</td><td>${b.games}</td><td>${a.w}</td><td>${d1(b.botWins)}</td><td class="${cls(a.m)}">${k(a.m)}</td><td class="${cls(b.botMoney)}">${k(b.botMoney)}</td><td class="${cls(a.m - b.botMoney)}">${k(a.m - b.botMoney)}</td></tr>`; }).join('');
+    html += `<div class="card"><h2>Máy đánh lại với đúng bài đã chia</h2><div class="note">Cả bàn cùng một cách chơi cơ bản, đúng người đi trước. Cột cuối là phần chênh do cách đánh thật (dương = đánh hay hơn máy).</div>
+      <div class="scroll"><table><thead><tr><th>Người</th><th>Ván đã chấm</th><th>Thắng thật</th><th>Máy thắng</th><th>Tiền thật</th><th>Tiền khi máy đánh</th><th>Do cách đánh</th></tr></thead><tbody>${br}</tbody></table></div></div>
+      <details class="card"><summary>Đọc kết quả thế nào</summary><ul>
+      <li>“Nếu lần nào cũng …” là tiền lời thêm mỗi lần gặp nếu người đó luôn chọn cách ấy; số âm nghĩa là cách họ đang làm lời hơn. Kết luận chỉ ghi khi lớn hơn hai lần sai số (±) và gặp từ 5 lần.</li>
+      <li>Máy biết bài cả bàn khi chơi tiếp, nên từng ván lẻ không nói lên đúng sai; chỉ tổng của nhiều lần gặp mới có ý nghĩa.</li>
+      <li>Máy chỉ đánh ở mức cơ bản, không đếm bài: đây là mốc để so, không phải cách đánh tốt nhất.</li></ul></details>`;
+  }
+  box.innerHTML = html;
+  setTimeout(updateProg, 0);
+  return box;
+}
+
+// ===== Từng ván =====
+function viewVan(gs) {
+  const list = [...gs].reverse(), show = list.slice(0, S.listN);
+  const box = document.createElement('div');
+  box.innerHTML = `<div class="card"><h2>Từng ván</h2><div class="note">Mới nhất ở trên. Bấm một ván để xem lại từng nước và chấm bằng mô phỏng.</div><div class="glist">
+    ${show.map((g) => { const w = g.winner, simd = S.sim.has(simKey(g.id, S.K));
+      return `<div class="grow" data-act="open" data-id="${esc(g.id)}"><span class="no">#${g.no}</span>
+        <span><span class="meta">${esc(short(g.room))} · ${dm(g.t0)} ${hm(g.t0)} · ${g.seats.map((s) => pname(s)).join(', ')}</span><br>${dotp(w)}<b>${pname(w)}</b> thắng${g.rec.result.instant ? ' trắng' : ''}${g.rec.result.chops && g.rec.result.chops.length ? ' · có chặt' : ''}${simd ? ' <span class="tag">đã chấm</span>' : ''}</span>
+        <span class="money">${g.seats.map((s) => `<span class="${cls(g.delta[s])}">${pname(s)} ${k(g.delta[s])}</span>`).join('<br>')}</span></div>`; }).join('')}
+  </div>${list.length > show.length ? `<button class="btn" style="margin-top:10px" data-act="more">Xem thêm (${list.length - show.length} ván)</button>` : ''}</div>`;
+  return box;
+}
+
+// ===== Xem lại một ván =====
+let V = null;
+function openGame(id) {
+  const g = S.byId.get(id); if (!g) return;
+  const rec = g.rec, steps = [];
+  let sm; try { sm = C.setupMachine(rec); } catch { sm = null; }
+  const snap = () => ({ hands: sm.game.hands.map((h) => [...h]), table: sm.game.table ? { cards: [...sm.game.table.combo.cards], seat: sm.game.table.seat } : null, turn: sm.game.turn });
+  const decs = new Map();
+  if (sm) {
+    steps.push(snap());
+    for (const [k2, m] of rec.moves.entries()) {
+      try { const c = C.classify(sm, m.s); if (c) decs.set(k2, { typ: c.typ, chosen: C.chosenOf(c.typ, m) }); } catch {}
+      const r = C.applyMove(sm, rec, m); if (!r.ok) break;
+      steps.push(snap());
+    }
+  }
+  V = { g, steps, i: 0, decs };
+  $('#ov').classList.add('open'); document.body.style.overflow = 'hidden';
+  renderGame();
+}
+function closeGame() { V = null; $('#ov').classList.remove('open'); document.body.style.overflow = ''; }
+const cd = (c, cls2 = '') => `<span class="cd ${C.isRed(c) ? 'r' : ''} ${cls2}">${C.cardLabel(c)}</span>`;
+function renderGame() {
+  if (!V) return;
+  const { g, steps, i, decs } = V, rec = g.rec, st = steps[Math.min(i, steps.length - 1)] || { hands: rec.hands0, table: null, turn: rec.opener };
+  const mv = i > 0 ? rec.moves[i - 1] : null;
+  const sim = S.sim.get(simKey(g.id, S.K)) || S.sim.get(simKey(g.id, 48)) || [...S.sim.values()].find((r) => r.id === g.id);
+  const sd = new Map(sim ? sim.dec.map((d) => [d.k, d]) : []);
+  const seatsHtml = g.seats.map((s) => {
+    const cur = new Set(st.hands[s]), justPlayed = mv && mv.s === s && mv.k !== 'x' ? new Set(mv.c) : new Set();
+    const all = [...rec.hands0[s]].sort((a, b) => a - b);
+    return `<div class="seat ${st.turn === s && i < rec.moves.length ? 'turn' : ''}"><div class="nm"><span>${dotp(s)}<b>${pname(s)}</b> <span class="mut">· còn ${st.hands[s].length} lá · điểm bài ${g.score[s]}${rec.voteBy === s ? ' · tự giữ ván' : ''}${rec.opener === s ? ' · đi trước' : ''}</span></span><span class="${cls(g.delta[s])}">${k(g.delta[s])}</span></div>
+      <div class="cards">${all.map((c) => cd(c, justPlayed.has(c) ? 'just gone' : cur.has(c) ? '' : 'gone')).join('')}</div></div>`;
+  }).join('');
+  const tb = st.table ? `<div class="who">${pname(st.table.seat)} đánh</div><div class="cards">${st.table.cards.map((c) => cd(c)).join('')}</div>` : `<div class="who">${i >= rec.moves.length ? 'Hết ván' : 'Bàn trống · ' + pname(st.turn) + ' mở vòng'}</div>`;
+  const moveRow = (m, j) => {
+    const prevT = j ? rec.moves[j - 1].t : null, think = prevT == null ? '' : ((m.t - prevT) / 1000).toFixed(1) + 's';
+    const what = m.k === 'x' ? `<span class="mut">bỏ lượt${m.why && m.why !== 'manual' ? ' (' + ({ timeout: 'hết giờ', auto: 'tự động', offline: 'mất mạng' }[m.why] || m.why) + ')' : ''}</span>` : `${m.c.map((c) => cd(c)).join(' ')}${m.k === 'c' ? ' <span class="tag bad">chặt</span>' : ''}`;
+    const dd = decs.get(j), s2 = sd.get(j);
+    let sub = '';
+    if (dd) {
+      const [yes, no] = VERB[dd.typ], did = dd.chosen === 'act' ? yes : dd.chosen === 'pass' ? no : '—';
+      let v = '';
+      if (s2 && s2.evAct != null && s2.evPass != null) {
+        const diff = s2.evAct - s2.evPass, best = diff > 0 ? yes : no, good = (diff > 0) === (dd.chosen === 'act');
+        v = ` · máy: ${best} lời hơn ${ka(Math.abs(diff))} <span class="tag ${Math.abs(diff) < 3000 ? '' : good ? 'ok' : 'bad'}">${Math.abs(diff) < 3000 ? 'ngang nhau' : good ? 'chọn đúng' : 'nên ' + best}</span>`;
+      }
+      sub = `<div class="mvsub"><span class="tag">${TYP[dd.typ].split(' →')[0]}</span> chọn ${did}${v}</div>`;
+    }
+    return `<div class="mv ${j === i - 1 ? 'cur' : ''}" data-act="step" data-i="${j + 1}"><span class="i">${j + 1}</span><span>${dotp(m.s)}${pname(m.s)}: ${what}</span><span class="t">${think}</span>${sub}</div>`;
+  };
+  const res = rec.result;
+  const bvb = sim && sim.bvb && sim.bvb.n ? `<p class="note">Máy đánh lại ván này ${sim.bvb.n} lần với đúng bài: ${g.seats.map((s) => `${pname(s)} thắng ${pct((100 * sim.bvb.wins[s]) / sim.bvb.n)} (TB ${k(sim.bvb.money[s] / sim.bvb.n)})`).join(' · ')}</p>` : '';
+  $('#sheet').innerHTML = `<div class="shead"><h2>Ván #${g.no} <span class="mut" style="font-weight:400;font-size:14px">${esc(short(g.room))} · ${dm(g.t0)} ${hm(g.t0)}–${hm(g.t1)}${rec.redeals ? ` · chia lại ${rec.redeals} lần` : ''}</span></h2>
+      <button class="btn sm" data-act="prevGame">‹</button><button class="btn sm" data-act="nextGame">›</button><button class="btn sm" data-act="close">Đóng</button></div>
+    <p style="margin:10px 0 0">${dotp(res.winner)}<b>${pname(res.winner)}</b> thắng${res.instant ? ' trắng' : ''} · ${g.seats.map((s) => `${pname(s)} <span class="${cls(g.delta[s])}">${k(g.delta[s])}</span>`).join(' · ')}</p>
+    ${bvb}
+    ${sim ? '' : `<button class="btn pri" style="margin-top:8px" data-act="simOne" ${S.running ? 'disabled' : ''}>${S.running ? 'Đang chấm ván khác…' : 'Chấm ván này bằng mô phỏng'}</button>`}
+    ${seatsHtml}
+    <div class="tbl">${tb}</div>
+    <div class="ctrl"><button class="btn sm" data-act="step" data-i="0">⏮</button><button class="btn sm" data-act="step" data-i="${Math.max(0, i - 1)}">◀</button>
+      <input type="range" min="0" max="${rec.moves.length}" value="${i}" data-f="step" aria-label="Nước đi"><button class="btn sm" data-act="step" data-i="${Math.min(rec.moves.length, i + 1)}">▶</button><button class="btn sm" data-act="step" data-i="${rec.moves.length}">⏭</button></div>
+    <p class="note">Nước ${i}/${rec.moves.length}. Lá mờ là lá đã đánh, viền vàng là lá vừa đánh.${steps.length < rec.moves.length + 1 ? ' <span class="neg">Không chơi lại được hết ván này.</span>' : ''}</p>
+    <div>${rec.moves.map(moveRow).join('')}</div>`;
+  const cur = $('#sheet .mv.cur'); if (cur && V.scroll) { cur.scrollIntoView({ block: 'nearest' }); V.scroll = false; }
+}
+
+// ===== Vẽ =====
+function renderView() {
+  const gs = selected(), v = $('#view');
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
+  v.innerHTML = '';
+  if (!S.T.games.length) { v.innerHTML = '<div class="empty">Chưa có ván nào. Chơi xong một ván, hoặc bấm “Nạp file cũ” để đưa các file đã tải trước đây vào.</div>'; return; }
+  if (!gs.length) { v.innerHTML = '<div class="empty">Không có ván nào khớp bộ lọc.</div>'; return; }
+  const el = { tong: viewTong, thoi: viewThoi, mp: viewMp, van: viewVan }[S.tab](gs);
+  v.appendChild(el);
+  if (V) renderGame();
+}
+function renderAll() { renderFilters(); renderView(); }
+
+// ===== Thao tác =====
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act],[data-tab]'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; saveUi(); renderView(); return; }
+  const a = t.dataset.act;
+  if (a === 'pl') { const s = +t.dataset.s; S.players = S.players.includes(s) ? S.players.filter((x) => x !== s) : [...S.players, s]; }
+  else if (a === 'sz') { const n = +t.dataset.n; S.sizes = S.sizes.includes(n) ? S.sizes.filter((x) => x !== n) : [...S.sizes, n]; if (!S.sizes.length) S.sizes = [n]; }
+  else if (a === 'rangeToggle') { S.rangeOpen = !S.rangeOpen; }
+  else if (a === 'rangeClear') { S.range = null; S.rangeOpen = false; }
+  else if (a === 'refresh') { load(true); return; }
+  else if (a === 'import') { $('#file').click(); return; }
+  else if (a === 'more') { S.listN += 100; renderView(); return; }
+  else if (a === 'K') { S.K = +t.dataset.k; saveUi(); renderView(); return; }
+  else if (a === 'sim') { runSim(selected(), S.K); return; }
+  else if (a === 'simStop') { if (worker) worker.postMessage({ type: 'stop' }); return; }
+  else if (a === 'open') { openGame(t.dataset.id); return; }
+  else if (a === 'close') { closeGame(); return; }
+  else if (a === 'step') { V.i = +t.dataset.i; V.scroll = t.classList.contains('btn'); renderGame(); return; }
+  else if (a === 'simOne') { runSim([V.g], Math.max(S.K, 48), 200); renderGame(); return; }
+  else if (a === 'prevGame' || a === 'nextGame') { const gs = selected(), j = gs.findIndex((x) => x.id === V.g.id) + (a === 'nextGame' ? 1 : -1); if (gs[j]) openGame(gs[j].id); return; }
+  else return;
+  saveUi(); renderAll();
+});
+document.addEventListener('change', (e) => {
+  const f = e.target.dataset.f; if (!f) return;
+  if (f === 'scope') { S.scope = e.target.value; S.range = null; }
+  else if (f === 'room') S.room = e.target.value;
+  else if (f === 'r0' || f === 'r1') { const a = fromLocalInput($('[data-f=r0]').value), b = fromLocalInput($('[data-f=r1]').value); if (!isNaN(a) && !isNaN(b)) S.range = [Math.min(a, b), Math.max(a, b) + 59999]; }
+  else if (f === 'step') { V.i = +e.target.value; renderGame(); return; }
+  saveUi(); renderAll();
+});
+document.addEventListener('input', (e) => { if (e.target.dataset.f === 'step' && V) { V.i = +e.target.value; renderGame(); } });
+document.addEventListener('keydown', (e) => {
+  if (!V) return;
+  if (e.key === 'Escape') closeGame();
+  else if (e.key === 'ArrowRight') { V.i = Math.min(V.g.rec.moves.length, V.i + 1); V.scroll = true; renderGame(); }
+  else if (e.key === 'ArrowLeft') { V.i = Math.max(0, V.i - 1); V.scroll = true; renderGame(); }
+});
+$('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeGame(); });
+let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (S.tab === 'tong') renderView(); }, 250); });
+
+// ===== Nguồn dữ liệu =====
+let FB = null;
+async function firebase() {
+  if (FB) return FB;
+  const sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const [{ firebaseConfig: cfg }, AppM, A, D] = await Promise.all([import('./firebase-config.js?v=20261213a'), import(sdk + 'firebase-app.js'), import(sdk + 'firebase-auth.js'), import(sdk + 'firebase-database.js')]);
+  const app = AppM.initializeApp(cfg, 'tlmb-stats');
+  const auth = A.getAuth(app);
+  const user = await new Promise((res) => { const off = A.onAuthStateChanged(auth, (u) => { off(); res(u); }); });
+  const u = user || (await A.signInAnonymously(auth)).user;
+  const db = D.getDatabase(app);
+  try { await D.set(D.ref(db, `statsUsers/${u.uid}`), KEY); } // đăng ký máy này bằng mã trong link; sai mã thì Firebase từ chối
+  catch { throw Object.assign(new Error('key'), { code: 'KEY' }); }
+  FB = { cfg, D, db, user: u };
+  return FB;
+}
+async function listRooms(fb) {
+  const tok = await fb.user.getIdToken();
+  const r = await fetch(`${fb.cfg.databaseURL}/games.json?shallow=true&auth=${encodeURIComponent(tok)}`);
+  if (!r.ok) throw Object.assign(new Error('rooms'), { code: r.status });
+  return Object.keys((await r.json()) || {});
+}
+async function load(manual = false) {
+  if (DEMO) {
+    for (const u of DEMO.split(',')) { try { const d = await (await fetch(u)).json(); addRecords(d.room, d.games); } catch {} }
+    rebuild(); setStatus(`Dữ liệu thử: ${S.T.games.length} ván`); renderAll(); return;
+  }
+  setStatus(manual ? 'Đang cập nhật…' : 'Đang kết nối…');
+  try {
+    const fb = await firebase(), { D, db } = fb;
+    const meta = (await idbGet('meta', 'rooms')) || {};
+    let rooms;
+    try { rooms = await listRooms(fb); }
+    catch (e) { setStatus(e.code === 401 || e.code === 403 ? 'Firebase chưa cho đọc danh sách phòng: cần cập nhật Rules (nhánh games).' : 'Không lấy được danh sách phòng.', true); rooms = Object.keys(meta); }
+    let added = 0;
+    await Promise.all(rooms.map(async (room) => {
+      const last = meta[room];
+      const q = last ? D.query(D.ref(db, `games/${room}`), D.orderByKey(), D.startAfter(last)) : D.ref(db, `games/${room}`);
+      const snap = await D.get(q), val = snap.val() || {};
+      const recs = [], rows = [];
+      for (const [key, x] of Object.entries(val)) {
+        try { const rec = JSON.parse(x.d); recs.push(rec); rows.push({ id: C.gameId(room, rec.no), room, rec }); } catch {}
+        if (!meta[room] || key > meta[room]) meta[room] = key;
+      }
+      added += addRecords(room, recs);
+      if (rows.length) await idbPut('games', rows);
+    }));
+    await idbPut('meta', meta, 'rooms');
+    rebuild();
+    const t = new Date();
+    if (!/Rules/.test($('#status').textContent) || manual) setStatus(`Cập nhật lúc ${hm(t)} · ${S.T.games.length} ván · ${rooms.length} phòng${added ? ` · ${added} ván mới` : ''}`);
+  } catch (e) {
+    if (e && e.code === 'KEY') { lock('Mã truy cập trong link không đúng hoặc đã bị đổi. Hãy mở lại bằng link mới.'); return; }
+    rebuild();
+    setStatus(`Không kết nối được Firebase (${(e && e.message) || e}). Đang xem ${S.T.games.length} ván đã lưu trên máy.`, true);
+  }
+  renderAll();
+}
+// Nạp các file "Tải dữ liệu các ván" cũ: đưa lên Firebase (chỉ ván chưa có), để mọi máy cùng thấy.
+$('#file').addEventListener('change', async (e) => {
+  const files = [...e.target.files]; e.target.value = '';
+  let total = 0, up = 0, fail = 0;
+  for (const f of files) {
+    let d; try { d = JSON.parse(await f.text()); } catch { setStatus(`File ${f.name} không đọc được`, true); continue; }
+    if (!d || !d.room || !Array.isArray(d.games)) { setStatus(`File ${f.name} không phải file dữ liệu ván`, true); continue; }
+    total += d.games.length;
+    addRecords(d.room, d.games);
+    await idbPut('games', d.games.map((rec) => ({ id: C.gameId(d.room, rec.no), room: d.room, rec })));
+    if (!DEMO) {
+      try {
+        const { D, db } = await firebase();
+        for (let i = 0; i < d.games.length; i += 20) {
+          setStatus(`Đang đưa ${f.name} lên: ${i}/${d.games.length} ván…`);
+          await Promise.all(d.games.slice(i, i + 20).map(async (rec) => {
+            const ref = D.ref(db, `games/${d.room}/${String(rec.no).padStart(6, '0')}`);
+            try { const r = await D.runTransaction(ref, (cur) => (cur ? undefined : { no: rec.no, at: rec.endAt || rec.dealtAt, v: rec.v || '', d: JSON.stringify(rec) }), { applyLocally: false }); if (r.committed) up++; } catch { fail++; }
+          }));
+        }
+      } catch { fail++; }
+    }
+  }
+  rebuild(); renderAll();
+  setStatus(`Đã nạp ${total} ván từ ${files.length} file${DEMO ? '' : ` · đưa lên Firebase ${up} ván mới${fail ? ` · ${fail} ván không ghi được (kiểm tra Rules)` : ''}`}`, fail > 0);
+});
+
+function lock(msg) {
+  try { localStorage.removeItem('tlmb-stats-k'); } catch {}
+  if (idb) ['games', 'sim', 'meta'].forEach((n) => { try { store(n, 'readwrite').clear(); } catch {} });
+  S.raw.clear(); S.sim.clear(); rebuild();
+  document.querySelectorAll('header.top .btn, #filters, #tabs').forEach((el) => { el.hidden = true; el.style.display = 'none'; });
+  setStatus('');
+  $('#view').innerHTML = `<div class="empty">${esc(msg)}</div>`;
+}
+// Khởi động: không có mã truy cập thì không hiện gì.
+if (!DEMO && !KEY) { lock('Trang này chỉ mở được bằng link có mã truy cập.'); throw new Error('no key'); }
+// Hiện ngay dữ liệu đã lưu trên máy, rồi tải phần mới.
+for (const x of await idbAll('games')) S.raw.set(x.id, x);
+for (const x of await idbAll('sim')) S.sim.set(x.key, x);
+rebuild();
+if (S.T.games.length) { setStatus(`${S.T.games.length} ván đã lưu trên máy · đang tải phần mới…`); renderAll(); }
+load();
+</script>
+</body>
+</html>
