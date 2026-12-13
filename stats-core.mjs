@@ -166,7 +166,7 @@ export function summarize(games, anal) {
   const k = fitK(games);
   const P = {};
   const get = (s) => (P[s] ||= { s, name: NAMES[s], games: 0, wins: 0, exp: 0, net: 0, winAmt: [], lossAmt: [], heavy: 0, losses: 0, left: [], oppLeft: [],
-    score: [], locks: 0, lockScore: [], otherScore: [], opens: 0, openWins: 0, pairsDealt: 0, pairsKept: 0, think: [], chopsMade: 0, chopsTaken: 0, twos: 0 });
+    score: [], locks: 0, lockLost: 0, lockLostMoney: 0, lockWorst: null, lockScore: [], otherScore: [], opens: 0, openWins: 0, pairsDealt: 0, pairsKept: 0, think: [], chopsMade: 0, chopsTaken: 0, twos: 0 });
   let strongerWon = 0, strongerKnown = 0, op2 = 0, op2w = 0;
   for (const g of games) {
     const rec = g.rec, top = Math.max(...g.seats.map((s) => g.score[s])), strong = g.seats.filter((s) => g.score[s] === top);
@@ -177,7 +177,10 @@ export function summarize(games, anal) {
       p.games++; p.net += d; p.exp += pWin(g, s, k); p.score.push(g.score[s]); p.twos += rec.hands0[s].filter(two).length;
       if (g.winner === s) { p.wins++; p.winAmt.push(d); p.oppLeft.push(mean(g.seats.filter((x) => x !== s).map((x) => rec.left[x].length))); }
       else { p.losses++; p.lossAmt.push(d); p.left.push(rec.left[s].length); if (rec.left[s].length >= 8) p.heavy++; }
-      if (rec.voteBy === s) { p.locks++; p.lockScore.push(g.score[s]); } else p.otherScore.push(g.score[s]);
+      if (rec.voteBy === s) {
+        p.locks++; p.lockScore.push(g.score[s]);
+        if (g.winner !== s) { p.lockLost++; p.lockLostMoney += d; if (!p.lockWorst || d < p.lockWorst.d) p.lockWorst = { d, no: g.no, room: g.room, left: rec.left[s].length }; }
+      } else p.otherScore.push(g.score[s]);
       if (rec.opener === s && !rec.firstGame) { p.opens++; if (g.winner === s) p.openWins++; }
     }
     for (const c of rec.result.chops || []) { if (P[c.by]) P[c.by].chopsMade++; if (P[c.victim]) P[c.victim].chopsTaken++; }
@@ -190,7 +193,7 @@ export function summarize(games, anal) {
   const players = Object.values(P).sort((a, b) => b.games - a.games).map((p) => ({
     s: p.s, name: p.name, games: p.games, wins: p.wins, exp: p.exp, dev: p.wins - p.exp, net: p.net,
     avgWin: mean(p.winAmt), avgLoss: mean(p.lossAmt), heavy: p.heavy, losses: p.losses, left: mean(p.left), oppLeft: mean(p.oppLeft),
-    score: mean(p.score), lockPct: p.games ? (100 * p.locks) / p.games : null, locks: p.locks, lockScore: mean(p.lockScore), otherScore: mean(p.otherScore),
+    score: mean(p.score), lockPct: p.games ? (100 * p.locks) / p.games : null, locks: p.locks, lockScore: mean(p.lockScore), otherScore: mean(p.otherScore), lockLost: p.lockLost, lockLostMoney: p.lockLostMoney, lockWorst: p.lockWorst,
     opens: p.opens, openWins: p.openWins, pairPct: p.pairsDealt ? (100 * p.pairsKept) / p.pairsDealt : null, pairsDealt: p.pairsDealt, pairsKept: p.pairsKept,
     think: median(p.think) == null ? null : median(p.think) / 1000, chopsMade: p.chopsMade, chopsTaken: p.chopsTaken, twos: p.twos,
   }));

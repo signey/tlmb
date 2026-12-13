@@ -1,5 +1,5 @@
 // Luồng mô phỏng chạy nền cho trang Thống kê: nhận danh sách ván, chấm từng ván, gửi kết quả về dần.
-import { simGame } from './stats-core.mjs?v=20261213b';
+import { simGame } from './stats-core.mjs?v=20261213c';
 
 let stop = false;
 self.onmessage = async (e) => {

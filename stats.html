@@ -146,7 +146,7 @@
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
 
 <script type="module">
-import * as C from './stats-core.mjs?v=20261213b';
+import * as C from './stats-core.mjs?v=20261213c';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -273,6 +273,18 @@ function renderFilters() {
     </div>`;
 }
 
+// ===== Bảng chế diễu: tự giữ ván ("Không chia lại") mà vẫn thua =====
+function shameCard(sm) {
+  const ps = sm.players.filter((p) => p.locks > 0).sort((a, b) => b.lockLost - a.lockLost || b.lockLost / b.locks - a.lockLost / a.locks);
+  if (!ps.length) return '';
+  const top = ps[0];
+  return `<div class="card"><h2>🤡 Giữ bài để thua</h2><div class="note">Tự bấm “Không chia lại” để giữ ván vừa chia, rồi vẫn thua ván đó.</div>
+    <div class="scroll"><table><thead><tr><th>Người</th><th>Tự giữ ván</th><th>Giữ mà thua</th><th>Tỉ lệ thua</th><th>Tiền mất ở các ván đó</th><th>Ván ê nhất</th></tr></thead><tbody>
+    ${ps.map((p) => `<tr><td>${dotp(p.s)}${pname(p.s)}${p === top && p.lockLost ? ' 👑' : ''}</td><td>${p.locks}</td><td><b>${p.lockLost}</b></td><td>${pct((100 * p.lockLost) / p.locks)}</td><td class="${cls(p.lockLostMoney)}">${k(p.lockLostMoney)}</td>
+      <td>${p.lockWorst ? `<span class="neg">${k(p.lockWorst.d)}</span> <span class="mut">#${p.lockWorst.no} ${esc(short(p.lockWorst.room))} · còn ${p.lockWorst.left} lá</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>
+    ${top.lockLost ? `<p class="note" style="margin-top:8px">Vua giữ bài để thua: <b>${pname(top.s)}</b> với ${top.lockLost} lần.</p>` : ''}</div>`;
+}
+
 // ===== Tổng quan =====
 function cumChart(gs) {
   const el = document.createElement('div');
@@ -335,6 +347,7 @@ function viewTong(gs) {
       <th>Điểm bài TB</th><th>Tự giữ ván</th><th>Bài khi giữ</th><th>Bài khi không</th><th>Đi trước: thắng/ván</th><th>Đánh đôi nguyên bộ</th><th>Giây nghĩ</th><th>Chặt/bị chặt</th></tr></thead><tbody>${rows}</tbody></table></div></div>
     ${prs ? `<div class="card"><h2>Đấu tay đôi</h2><div class="note">Chỉ các ván 2 người. Số liệu ghi theo người đứng trước.</div>
       <div class="scroll"><table><thead><tr><th>Cặp</th><th>Ván</th><th>Thắng–thua</th><th>Theo bài</th><th>Tiền</th><th>Điểm bài</th><th>Tự giữ ván</th><th>Đi trước</th></tr></thead><tbody>${prs}</tbody></table></div></div>` : ''}
+    ${shameCard(sm)}
     <details class="card"><summary>Cách tính</summary><ul>
       <li>Điểm bài = 3 × số lá 2 + số lá A + 3 × số tứ quý, cộng 2 nếu có từ 3 đôi thông. Chỉ để so ai được chia bài mạnh hơn.</li>
       <li>Khả năng thắng mỗi ván tăng theo điểm bài (gấp khoảng ${Math.exp(sm.k).toFixed(2)} lần mỗi điểm), hệ số chọn cho khớp nhất với các ván đang xem (từ 30 ván trở lên).</li>
@@ -422,7 +435,7 @@ function viewNguoi(gs) {
     <div class="card pcard">
       <h2>${dotp(x.s)}${x.name} <span class="mut" style="font-weight:400;font-size:13px">${x.games} ván · tin cậy ${x.conf}</span></h2>
       <div class="score"><b>${x.skill == null ? '—' : Math.round(x.skill)}</b><span>điểm trình độ · ${level(x.skill)}</span></div>
-      <p class="note">So với những người có trong các ván đang chọn: 50 là trung bình bàn, mỗi 15 điểm là một độ lệch chuẩn. Tiền: <b class="${cls(x.p.net)}">${k(x.p.net)}</b> · thắng ${x.p.wins}/${x.games} (theo bài ${d1(x.p.exp)}).</p>
+      <p class="note">So với những người có trong các ván đang chọn: 50 là trung bình bàn, mỗi 15 điểm là một độ lệch chuẩn. Tiền: <b class="${cls(x.p.net)}">${k(x.p.net)}</b> · thắng ${x.p.wins}/${x.games} (theo bài ${d1(x.p.exp)}).${x.p.locks ? ` 🤡 Giữ bài để thua: <b>${x.p.lockLost}</b>/${x.p.locks} lần giữ ván (${k(x.p.lockLostMoney)}).` : ''}</p>
       <div class="sec"><h3>Phong độ</h3>
         <p style="margin:0 0 4px">${f.n} ván gần nhất: thắng <b>${f.w}</b> (theo bài ${d1(f.e)}) · <span class="${cls(f.net)}">${k(f.net)}</span> ${st ? '· ' + st : ''}</p>
         ${spark(f.curve)}
@@ -483,7 +496,7 @@ function runSim(gs, K, K2 = 100) {
   const todo = gs.filter((g) => !S.sim.has(simKey(g.id, K)));
   if (!todo.length) return;
   if (!worker) {
-    worker = new Worker('./stats-worker.mjs?v=20261213b', { type: 'module' });
+    worker = new Worker('./stats-worker.mjs?v=20261213c', { type: 'module' });
     worker.onmessage = async (e) => {
       const m = e.data; if (m.job !== job) return;
       if (m.type === 'one') {
@@ -684,7 +697,7 @@ let FB = null;
 async function firebase() {
   if (FB) return FB;
   const sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
-  const [{ firebaseConfig: cfg }, AppM, A, D] = await Promise.all([import('./firebase-config.js?v=20261213b'), import(sdk + 'firebase-app.js'), import(sdk + 'firebase-auth.js'), import(sdk + 'firebase-database.js')]);
+  const [{ firebaseConfig: cfg }, AppM, A, D] = await Promise.all([import('./firebase-config.js?v=20261213c'), import(sdk + 'firebase-app.js'), import(sdk + 'firebase-auth.js'), import(sdk + 'firebase-database.js')]);
   const app = AppM.initializeApp(cfg, 'tlmb-stats');
   const auth = A.getAuth(app);
   const user = await new Promise((res) => { const off = A.onAuthStateChanged(auth, (u) => { off(); res(u); }); });
