@@ -369,3 +369,82 @@ export function simSummary(results) {
   }
   return { S, B };
 }
+
+// ===== Hồ sơ từng người: phong độ, trình độ, phong cách, điểm mạnh/yếu, cách đối phó =====
+// Mọi chỉ số đều so với chính những người đang có trong khoảng ván được chọn (50 = trung bình bàn).
+const rate = (x) => (x && x.n ? x.d / x.n : null);
+export function profiles(games, anal, simResults = []) {
+  const sm = summarize(games, anal), hb = habits(games, anal), sim = simResults.length ? simSummary(simResults) : null;
+  const P = sm.players.filter((p) => p.games > 0);
+  const out = {};
+  for (const p of P) {
+    const s = p.s, H = hb.H[s] || {}, T = hb.tells[s] || {};
+    const mine = games.filter((g) => g.seats.includes(s));
+    // phong độ: 20 ván gần nhất trong khoảng chọn, chuỗi hiện tại, tiền theo từng buổi
+    const last = mine.slice(-20), k = sm.k;
+    const lastW = last.filter((g) => g.winner === s).length, lastE = last.reduce((t, g) => t + pWin(g, s, k), 0), lastNet = last.reduce((t, g) => t + g.delta[s], 0);
+    let streak = 0; for (let i = mine.length - 1; i >= 0; i--) { const w = mine[i].winner === s; if (i === mine.length - 1) streak = w ? 1 : -1; else if (w === streak > 0) streak += w ? 1 : -1; else break; }
+    const bySess = new Map();
+    for (const g of mine) { const x = bySess.get(g.session) || { session: g.session, t0: g.t0, n: 0, net: 0, w: 0, e: 0 }; x.n++; x.net += g.delta[s]; x.w += g.winner === s ? 1 : 0; x.e += pWin(g, s, k); bySess.set(g.session, x); }
+    let cum = 0, cumE = 0; const curve = mine.map((g) => { cum += g.winner === s ? 1 : 0; cumE += pWin(g, s, k); return cum - cumE; });
+    // quyết định khó theo mô phỏng
+    let dec = null;
+    if (sim && sim.S[s]) {
+      let n = 0, cost = 0; const leaks = [];
+      for (const [typ, t] of Object.entries(sim.S[s])) {
+        const a = t.all; if (!a) continue; n += a.n; cost += a.cost;
+        for (const [sub, x] of Object.entries(t)) if (x.clear && x.n >= 6) leaks.push({ typ, sub, n: x.n, did: x.did, gain: x.gain, se: x.se, total: x.total });
+      }
+      dec = { n, cost, per: n ? cost / n : null, leaks: leaks.sort((a, b) => Math.abs(b.total) - Math.abs(a.total)) };
+    }
+    const face = T.face || {};
+    out[s] = {
+      s, name: p.name, games: p.games, p,
+      form: { n: last.length, w: lastW, e: lastE, net: lastNet, streak, sessions: [...bySess.values()], curve },
+      m: {
+        dev: p.games ? p.dev / p.games : null, // ván thắng vượt bài / ván
+        left: p.left, heavy: p.losses ? p.heavy / p.losses : null, oppLeft: p.oppLeft,
+        lock: p.lockPct != null ? p.lockPct / 100 : null, lockGain: p.lockScore != null && p.otherScore != null ? p.lockScore - p.otherScore : null,
+        h2: rate(H.h2 && H.h2.all), h2early: rate(H.h2 && H.h2.early), h2n: H.h2 && H.h2.all ? H.h2.all.n : 0,
+        brk: rate(H.brk && H.brk.all), brkn: H.brk && H.brk.all ? H.brk.all.n : 0,
+        ov2: rate(H.ov2 && H.ov2.all), ov2n: H.ov2 && H.ov2.all ? H.ov2.all.n : 0,
+        lead: rate(H.lead && H.lead.all), leadn: H.lead && H.lead.all ? H.lead.all.n : 0,
+        pair: p.pairPct != null ? p.pairPct / 100 : null, think: p.think,
+        fastClean: T.fast >= 8 ? T.fastClean / T.fast : null, slowHad: T.slow >= 8 ? T.slowHad / T.slow : null, medHad: T.medHad, medNone: T.medNone,
+        face: Object.fromEntries(Object.entries(face).map(([r, x]) => [r, { ...x, p: x.n ? x.d / x.n : null }])),
+        chop: p.chopsMade, chopped: p.chopsTaken,
+      },
+      dec,
+    };
+  }
+  // điểm thành phần (50 = trung bình những người trong khoảng chọn, mỗi độ lệch chuẩn = 15 điểm)
+  const COMP = [
+    { key: 'win', label: 'Thắng vượt mức bài', w: 2, get: (x) => x.m.dev, good: 1, fmt: (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}/100 ván` },
+    { key: 'loss', label: 'Thua nhẹ (ít lá khi thua)', w: 1, get: (x) => x.m.left, good: -1, fmt: (v) => `${v.toFixed(1)} lá` },
+    { key: 'punish', label: 'Thắng đậm (đối thủ còn nhiều lá)', w: 1, get: (x) => x.m.oppLeft, good: 1, fmt: (v) => `${v.toFixed(1)} lá` },
+    { key: 'dec', label: 'Quyết định khó (theo mô phỏng)', w: 2, get: (x) => (x.dec && x.dec.n >= 10 ? x.dec.per : null), good: -1, fmt: (v) => `mất ${(v / 1000).toFixed(1)}k/lần` },
+    { key: 'read', label: 'Khó đọc (tốc độ bấm không lộ bài)', w: 0.5, get: (x) => (x.m.fastClean != null && x.m.slowHad != null ? (x.m.fastClean + x.m.slowHad) / 2 : null), good: -1, fmt: (v) => `lộ ${Math.round(v * 100)}%` },
+    { key: 'pick', label: 'Chọn ván (giữ ván bài đẹp)', w: 0.5, get: (x) => (x.m.lock != null && x.m.lockGain != null ? x.m.lock * Math.max(0, x.m.lockGain) : null), good: 1, fmt: (v) => `+${v.toFixed(2)} điểm bài` },
+  ];
+  const ids = Object.keys(out);
+  const tableAvg = {};
+  for (const c of COMP) {
+    const pts = ids.map((s) => ({ s, v: c.get(out[s]), n: out[s].games })).filter((x) => x.v != null && !isNaN(x.v));
+    const W = pts.reduce((t, x) => t + x.n, 0), mu = W ? pts.reduce((t, x) => t + x.v * x.n, 0) / W : null;
+    const sd = pts.length > 1 ? Math.sqrt(pts.reduce((t, x) => t + x.n * (x.v - mu) ** 2, 0) / W) : 0;
+    tableAvg[c.key] = mu;
+    for (const s of ids) {
+      const v = c.get(out[s]);
+      (out[s].comp ||= {})[c.key] = v == null || isNaN(v) ? null : { v, avg: mu, score: sd > 1e-9 ? Math.max(5, Math.min(95, 50 + 15 * c.good * (v - mu) / sd)) : 50 };
+    }
+  }
+  for (const s of ids) {
+    const x = out[s];
+    let t = 0, w = 0; for (const c of COMP) { const y = x.comp[c.key]; if (y) { t += y.score * c.w; w += c.w; } }
+    x.skill = w ? t / w : null; x.conf = x.games >= 60 ? 'cao' : x.games >= 25 ? 'vừa' : 'thấp';
+  }
+  // trung bình bàn cho các chỉ số thói quen (để mô tả phong cách)
+  const avgOf = (f) => { const v = ids.map((s) => [f(out[s]), out[s].games]).filter((a) => a[0] != null); const W = v.reduce((t, a) => t + a[1], 0); return W ? v.reduce((t, a) => t + a[0] * a[1], 0) / W : null; };
+  const avg = { h2: avgOf((x) => x.m.h2), brk: avgOf((x) => x.m.brk), ov2: avgOf((x) => x.m.ov2), lead: avgOf((x) => x.m.lead), pair: avgOf((x) => x.m.pair), think: avgOf((x) => x.m.think), lock: avgOf((x) => x.m.lock), left: avgOf((x) => x.m.left), oppLeft: avgOf((x) => x.m.oppLeft), dev: avgOf((x) => x.m.dev) };
+  return { players: out, comps: COMP, avg, sm };
+}

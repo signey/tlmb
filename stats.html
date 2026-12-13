@@ -104,6 +104,24 @@
   .tag.ok { background: rgba(111,208,140,.2); }
   .mvsub { grid-column: 2 / 4; font-size: 12px; color: var(--mut); }
   @media (max-width: 520px) { body { font-size: 14px; } .tile .v { font-size: 19px; } th, td { padding: 5px 6px; } }
+  /* hồ sơ từng người */
+  .pcard h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .score { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 6px 0 2px; }
+  .score b { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .sec { margin-top: 14px; }
+  .sec h3 { font-size: 14px; margin: 0 0 6px; color: var(--gold); font-weight: 650; }
+  .mrow { display: grid; grid-template-columns: 42% minmax(0, 1fr) 84px; gap: 8px; align-items: center; padding: 4px 0; font-size: 13.5px; }
+  .mbar { position: relative; height: 10px; background: rgba(255,255,255,.08); border-radius: 5px; }
+  .mbar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--gold); }
+  .mbar > u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: rgba(255,255,255,.75); text-decoration: none; }
+  .mval { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg); }
+  .mval small { color: var(--mut); display: block; font-size: 11px; white-space: nowrap; }
+  .blist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
+  .blist li::marker { color: var(--mut); }
+  .good { color: var(--ok); } .warn { color: var(--bad); }
+  .spark { display: block; width: 100%; height: 60px; }
+  .sesslist { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+  .sesslist span { border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; }
 </style>
 </head>
 <body>
@@ -118,6 +136,7 @@
   <div class="filters" id="filters"></div>
   <nav class="tabs" id="tabs">
     <button data-tab="tong" class="on">Tổng quan</button>
+    <button data-tab="nguoi">Từng người</button>
     <button data-tab="thoi">Thói quen</button>
     <button data-tab="mp">Mô phỏng</button>
     <button data-tab="van">Từng ván</button>
@@ -127,7 +146,7 @@
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
 
 <script type="module">
-import * as C from './stats-core.mjs?v=20261213a';
+import * as C from './stats-core.mjs?v=20261213b';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -325,6 +344,106 @@ function viewTong(gs) {
   return box;
 }
 
+
+// ===== Từng người: phong độ, trình độ, phong cách, mạnh/yếu, đối phó =====
+const SUB = { all: '', r37: 'khi bàn là lá 3–7', r8j: 'khi bàn là lá 8–J', rqk: 'khi bàn là lá Q–K', ra: 'khi bàn là lá A', early: 'khi còn từ 8 lá', late: 'khi còn ≤7 lá', oppLow: 'khi đối thủ còn ≤4 lá', oppMid: 'khi đối thủ còn 5–8 lá', oppHigh: 'khi đối thủ còn ≥9 lá' };
+const RK = { r37: '3–7', r8j: '8–J', rqk: 'Q–K', ra: 'A' };
+const p100 = (v) => (v == null ? '—' : Math.round(v * 100) + '%');
+const level = (v) => (v == null ? '' : v >= 62 ? 'trên trung bình bàn' : v >= 45 ? 'ngang trung bình bàn' : 'dưới trung bình bàn');
+function mrow(label, frac, avgFrac, val, sub = '') {
+  const f = frac == null ? null : Math.max(0, Math.min(1, frac));
+  return `<div class="mrow"><span>${label}</span><span class="mbar">${f == null ? '' : `<i style="width:${(f * 100).toFixed(1)}%"></i>`}${avgFrac == null ? '' : `<u style="left:calc(${(Math.max(0, Math.min(1, avgFrac)) * 100).toFixed(1)}% - 1px)"></u>`}</span><span class="mval">${val}${sub ? `<small>${sub}</small>` : ''}</span></div>`;
+}
+function spark(curve) {
+  if (curve.length < 2) return '';
+  const W = 300, H = 60, lo = Math.min(0, ...curve), hi = Math.max(0, ...curve), sp = hi - lo || 1;
+  const X = (i) => (W * i) / (curve.length - 1), Y = (v) => 4 + (H - 8) * (hi - v) / sp;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(255,255,255,.3)" stroke-dasharray="3 3"/><polyline fill="none" stroke="var(--gold)" stroke-width="2" vector-effect="non-scaling-stroke" points="${curve.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/></svg>`;
+}
+function insights(x, R) {
+  const A = R.avg, m = x.m, good = [], bad = [], tips = [];
+  for (const c of R.comps) {
+    const y = x.comp[c.key]; if (!y) continue;
+    const t = `<b>${c.label}</b>: ${c.fmt(y.v)} <span class="mut">(bàn ${c.fmt(y.avg)})</span>`;
+    if (y.score >= 60) good.push([y.score, t]); else if (y.score <= 40) bad.push([y.score, t]);
+  }
+  good.sort((a, b) => b[0] - a[0]); bad.sort((a, b) => a[0] - b[0]);
+  const G = good.slice(0, 3).map((a) => a[1]), B = bad.slice(0, 3).map((a) => a[1]);
+  if (x.dec) for (const l of x.dec.leaks.slice(0, 3)) {
+    const [yes] = VERB[l.typ], when = SUB[l.sub] || '', share = `${l.did}/${l.n} lần`;
+    if (l.gain > 0) B.push(`<b>${TYP[l.typ].split(' →')[0]}</b> ${when}: nên ${yes} nhiều hơn (đang ${yes} ${share}); mỗi lần lời thêm khoảng ${ka(l.gain)}`);
+    else if (l.did / l.n > 0.5) B.push(`<b>${TYP[l.typ].split(' →')[0]}</b> ${when}: nên ${yes} ít hơn (đang ${yes} ${share}); mỗi lần ${yes} mất khoảng ${ka(-l.gain)}`);
+  }
+  // cách đối phó: chỉ dùng những gì nhìn thấy trên bàn
+  for (const [r, f] of Object.entries(m.face)) {
+    if (f.n < 8) continue;
+    if (f.p >= 0.75) tips.push(`Mở lá đơn <b>${RK[r]}</b> thường lọt qua ${x.name}: ${p100(f.p)} số lần bỏ lượt (${f.d}/${f.n}).`);
+    else if (f.p <= 0.3) tips.push(`Lá đơn <b>${RK[r]}</b> gần như luôn bị ${x.name} chặn (chỉ lọt ${p100(f.p)}): dùng để xả, đừng dùng để giữ vòng.`);
+  }
+  if (m.fastClean != null && m.fastClean >= 0.88) tips.push(`${x.name} bỏ lượt nhanh (≤2 giây) thì ${p100(m.fastClean)} là thật sự không có bài chặn, tức đã hết 2 và hết lá lớn chất đó.`);
+  if (m.slowHad != null && m.slowHad >= 0.45) tips.push(`${x.name} nghĩ lâu rồi bỏ thì ${p100(m.slowHad)} là đang có bài chặn mà giữ lại (thường là 2). Nghĩ khi có bài ${d1(m.medHad)}s, khi không có ${d1(m.medNone)}s.`);
+  if (m.h2 != null && x.m.h2n >= 8 && A.h2 != null) {
+    if (m.h2 <= A.h2 - 0.1) tips.push(`Hay giữ 2: chỉ còn 2 chặn được thì chỉ đánh ${p100(m.h2)} (bàn ${p100(A.h2)}). Đầu ván lá đơn to của bạn dễ lọt; cuối ván đừng nghĩ một lá đơn to là chắc về.`);
+    else if (m.h2 >= A.h2 + 0.1) tips.push(`Có 2 là đánh: ${p100(m.h2)} số lần (bàn ${p100(A.h2)}). Mồi bằng vài lá Q–A sớm để rút 2 của ${x.name}, cuối ván lá A của bạn an toàn hơn.`);
+  }
+  if (m.ov2 != null && m.ov2n >= 6) {
+    if (m.ov2 >= 0.8) tips.push(`Gần như luôn đè 2 khi có 2 lớn hơn (${p100(m.ov2)}): ra 2 nhỏ (2♠, 2♣) trước để rút 2 lớn của họ.`);
+    else if (m.ov2 <= 0.5) tips.push(`Ít đè 2 (${p100(m.ov2)}): ra 2 sớm để giành quyền mở vòng khá an toàn.`);
+  }
+  if (m.brk != null && m.brkn >= 6 && A.brk != null) {
+    if (m.brk <= A.brk - 0.15) tips.push(`Ngại tách đôi/sảnh để chặn (${p100(m.brk)}, bàn ${p100(A.brk)}): khi ${x.name} còn nhiều bộ, lá đơn nhỏ của bạn dễ lọt.`);
+    else if (m.brk >= A.brk + 0.12) tips.push(`Hay tách bộ để chặn (${p100(m.brk)}): mở bằng đôi, sảnh để ${x.name} khó chặn mà không phải phá bài.`);
+  }
+  if (m.lock != null && A.lock != null && m.lock >= A.lock + 0.12 && m.lockGain != null && m.lockGain >= 0.5)
+    tips.push(`Hay bấm “Không chia lại” (${p100(m.lock)} số ván) và khi giữ thì bài đẹp hơn hẳn (${d1(x.p.lockScore)} so với ${d1(x.p.otherScore)} điểm): ván ${x.name} giữ nên đánh chắc, đừng mạo hiểm.`);
+  if (m.oppLeft != null && A.oppLeft != null && m.oppLeft >= A.oppLeft + 0.6) tips.push(`Khi thắng hay bắt đối thủ ôm nhiều lá (${d1(m.oppLeft)} lá): bài yếu thì ưu tiên xả bớt lá sớm để thua nhẹ.`);
+  return { G, B, tips };
+}
+function viewNguoi(gs) {
+  const A = analOf(gs), R = C.profiles(gs, A, simFor(gs));
+  const ids = Object.keys(R.players).map(Number).sort((a, b) => R.players[b].games - R.players[a].games);
+  if (!ids.includes(S.pl)) S.pl = ids[0];
+  const x = R.players[S.pl], m = x.m, Av = R.avg, f = x.form;
+  const ins = insights(x, R);
+  const st = f.streak > 1 ? `<span class="pos">thắng ${f.streak} ván liền</span>` : f.streak < -1 ? `<span class="neg">thua ${-f.streak} ván liền</span>` : '';
+  const comps = R.comps.map((c) => { const y = x.comp[c.key]; return y ? mrow(c.label, y.score / 100, 0.5, Math.round(y.score), c.fmt(y.v)) : mrow(c.label, null, null, '<span class="mut">—</span>', c.key === 'dec' ? 'chấm ở tab Mô phỏng' : 'ít dữ liệu'); }).join('');
+  const style = [
+    ['Đánh 2 khi chỉ còn 2 chặn', m.h2, Av.h2, m.h2n],
+    ['Tách đôi/sảnh để chặn', m.brk, Av.brk, m.brkn],
+    ['Đè 2 của đối thủ', m.ov2, Av.ov2, m.ov2n],
+    ['Mở vòng bằng bộ (còn ≥8 lá)', m.lead, Av.lead, m.leadn],
+    ['Đánh đôi nguyên bộ', m.pair, Av.pair, null],
+    ['Tự giữ ván (không chia lại)', m.lock, Av.lock, null],
+  ].map(([l, v, a, n]) => mrow(l, v, a, p100(v), n != null ? `${n} lần` : '')).join('')
+    + mrow('Giây nghĩ mỗi nước', m.think == null ? null : m.think / 5, Av.think == null ? null : Av.think / 5, `${d1(m.think)}s`, `bàn ${d1(Av.think)}s`);
+  const box = document.createElement('div');
+  box.innerHTML = `
+    <div class="frow" style="margin-top:12px">${ids.map((s) => `<button class="chip ${s === S.pl ? 'on' : ''}" data-act="pick" data-s="${s}"><i style="background:${COL[s]}"></i>${pname(s)} · ${R.players[s].games}</button>`).join('')}</div>
+    <div class="card pcard">
+      <h2>${dotp(x.s)}${x.name} <span class="mut" style="font-weight:400;font-size:13px">${x.games} ván · tin cậy ${x.conf}</span></h2>
+      <div class="score"><b>${x.skill == null ? '—' : Math.round(x.skill)}</b><span>điểm trình độ · ${level(x.skill)}</span></div>
+      <p class="note">So với những người có trong các ván đang chọn: 50 là trung bình bàn, mỗi 15 điểm là một độ lệch chuẩn. Tiền: <b class="${cls(x.p.net)}">${k(x.p.net)}</b> · thắng ${x.p.wins}/${x.games} (theo bài ${d1(x.p.exp)}).</p>
+      <div class="sec"><h3>Phong độ</h3>
+        <p style="margin:0 0 4px">${f.n} ván gần nhất: thắng <b>${f.w}</b> (theo bài ${d1(f.e)}) · <span class="${cls(f.net)}">${k(f.net)}</span> ${st ? '· ' + st : ''}</p>
+        ${spark(f.curve)}
+        <p class="note">Đường vàng: số ván thắng trừ số ván đáng thắng theo bài, cộng dồn qua các ván. Đi lên là đang thắng nhiều hơn mức bài.</p>
+        ${f.sessions.length > 1 ? `<div class="sesslist">${f.sessions.map((q) => `<span>${dm(q.t0)} ${hm(q.t0)} · ${q.w}/${q.n} · <b class="${cls(q.net)}">${k(q.net)}</b></span>`).join('')}</div>` : ''}
+      </div>
+      <div class="sec"><h3>Trình độ theo từng mặt</h3>${comps}<p class="note">Vạch trắng là mức trung bình bàn (50).</p></div>
+      <div class="sec"><h3>Phong cách</h3>${style}<p class="note">Vạch trắng là trung bình bàn. Đây là thói quen, không phải đúng sai; đúng sai xem ở phần Điểm yếu (theo mô phỏng).</p></div>
+      <div class="sec"><h3>Điểm mạnh</h3>${ins.G.length ? `<ul class="blist good">${ins.G.map((t) => `<li><span style="color:var(--fg)">${t}</span></li>`).join('')}</ul>` : '<p class="note">Không có mặt nào nổi trội rõ.</p>'}</div>
+      <div class="sec"><h3>Điểm yếu</h3>${ins.B.length ? `<ul class="blist">${ins.B.map((t) => `<li>${t}</li>`).join('')}</ul>` : '<p class="note">Không có mặt nào kém rõ.</p>'}
+        ${x.dec ? '' : '<p class="note">Chưa chấm mô phỏng cho các ván này, nên chưa biết lựa chọn nào làm mất tiền. Vào tab Mô phỏng để chấm.</p>'}</div>
+      <div class="sec"><h3>Cách đối phó ${x.name}</h3>${ins.tips.length ? `<ul class="blist">${ins.tips.map((t) => `<li>${t}</li>`).join('')}</ul>` : '<p class="note">Chưa đủ dữ liệu để rút ra mẹo.</p>'}</div>
+    </div>
+    <details class="card"><summary>Cách tính điểm</summary><ul>
+      <li>Mỗi mặt được so với trung bình những người trong các ván đang chọn (tính theo số ván): 50 = trung bình, mỗi độ lệch chuẩn ±15 điểm, giới hạn 5–95.</li>
+      <li>Điểm trình độ là trung bình có trọng số: thắng vượt mức bài ×2, quyết định khó ×2 (cần chấm mô phỏng, từ 10 lần gặp), thua nhẹ ×1, thắng đậm ×1, khó đọc ×0,5, chọn ván ×0,5.</li>
+      <li>Với ít ván (độ tin cậy thấp), điểm dao động nhiều do may rủi. Bàn chỉ có 2 người thì điểm chỉ cho biết ai hơn ai.</li>
+      <li>Điểm yếu theo mô phỏng chỉ ghi khi chênh lệch lớn hơn hai lần sai số và gặp từ 6 lần.</li></ul></details>`;
+  return box;
+}
+
 // ===== Thói quen =====
 const heat = (x, inv = false) => {
   if (!x || !x.n) return '<span class="mut">—</span>';
@@ -364,7 +483,7 @@ function runSim(gs, K, K2 = 100) {
   const todo = gs.filter((g) => !S.sim.has(simKey(g.id, K)));
   if (!todo.length) return;
   if (!worker) {
-    worker = new Worker('./stats-worker.mjs?v=20261213a', { type: 'module' });
+    worker = new Worker('./stats-worker.mjs?v=20261213b', { type: 'module' });
     worker.onmessage = async (e) => {
       const m = e.data; if (m.job !== job) return;
       if (m.type === 'one') {
@@ -512,7 +631,7 @@ function renderView() {
   v.innerHTML = '';
   if (!S.T.games.length) { v.innerHTML = '<div class="empty">Chưa có ván nào. Chơi xong một ván, hoặc bấm “Nạp file cũ” để đưa các file đã tải trước đây vào.</div>'; return; }
   if (!gs.length) { v.innerHTML = '<div class="empty">Không có ván nào khớp bộ lọc.</div>'; return; }
-  const el = { tong: viewTong, thoi: viewThoi, mp: viewMp, van: viewVan }[S.tab](gs);
+  const el = ({ tong: viewTong, nguoi: viewNguoi, thoi: viewThoi, mp: viewMp, van: viewVan }[S.tab] || viewTong)(gs);
   v.appendChild(el);
   if (V) renderGame();
 }
@@ -530,6 +649,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'refresh') { load(true); return; }
   else if (a === 'import') { $('#file').click(); return; }
   else if (a === 'more') { S.listN += 100; renderView(); return; }
+  else if (a === 'pick') { S.pl = +t.dataset.s; renderView(); return; }
   else if (a === 'K') { S.K = +t.dataset.k; saveUi(); renderView(); return; }
   else if (a === 'sim') { runSim(selected(), S.K); return; }
   else if (a === 'simStop') { if (worker) worker.postMessage({ type: 'stop' }); return; }
@@ -564,7 +684,7 @@ let FB = null;
 async function firebase() {
   if (FB) return FB;
   const sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
-  const [{ firebaseConfig: cfg }, AppM, A, D] = await Promise.all([import('./firebase-config.js?v=20261213a'), import(sdk + 'firebase-app.js'), import(sdk + 'firebase-auth.js'), import(sdk + 'firebase-database.js')]);
+  const [{ firebaseConfig: cfg }, AppM, A, D] = await Promise.all([import('./firebase-config.js?v=20261213b'), import(sdk + 'firebase-app.js'), import(sdk + 'firebase-auth.js'), import(sdk + 'firebase-database.js')]);
   const app = AppM.initializeApp(cfg, 'tlmb-stats');
   const auth = A.getAuth(app);
   const user = await new Promise((res) => { const off = A.onAuthStateChanged(auth, (u) => { off(); res(u); }); });
