@@ -672,6 +672,43 @@
   .resbar .nx-lock { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1px dashed var(--line); color: var(--muted); font-size: 14.5px; white-space: nowrap; overflow: hidden; }
   @media (max-height: 600px) { .resbar .nx-chips { margin: 5px 0 6px; } .resbar .nc { height: 26px; } }
 
+  /* ===== Thanh nổi "Chơi ván sau?": nằm trên mọi màn phủ (chat, bài đã đánh, chi tiết, sổ tiền…) trong 10 giây chọn ===== */
+  #nxLayer { position: fixed; left: 0; right: 0; top: 0; z-index: 17; pointer-events: none; display: flex; justify-content: center; padding: calc(8px + env(safe-area-inset-top)) 10px 0; }
+  .nxf { pointer-events: auto; width: 100%; max-width: 540px; position: relative; overflow: hidden; border-radius: 16px; padding: 11px 10px 10px 12px;
+    background: linear-gradient(160deg, #1d4a35, #0f2b20); border: 1.5px solid rgba(245,196,81,.6); box-shadow: 0 12px 34px rgba(0,0,0,.55); animation: nxdrop .28s cubic-bezier(.2,.8,.2,1); }
+  @keyframes nxdrop { from { transform: translateY(-18px); opacity: 0; } }
+  .nxf .nxf-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(255,255,255,.08); }
+  .nxf .nxf-bar > div { height: 100%; background: var(--gold); transform-origin: 0 50%; will-change: transform; }
+  .nxf .nxf-bar > div.low { background: #ff8a8a; }
+  .nxf .h { display: flex; align-items: center; gap: 8px; }
+  .nxf .q { font-size: 16px; font-weight: 800; color: var(--ink); white-space: nowrap; }
+  .nxf .sub { flex: 1; min-width: 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nxf .sub b { color: var(--ink); }
+  .nxf .sec { flex: none; min-width: 38px; height: 28px; padding: 0 8px; border-radius: 999px; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #1b1405; background: var(--gold); }
+  .nxf.low .sec { background: #ff8a8a; color: #2a0608; animation: nxpulse .8s ease-in-out infinite; }
+  @keyframes nxpulse { 50% { transform: scale(1.12); } }
+  .nxf .nx-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 8px 0 9px; }
+  .nxf .nc { display: flex; align-items: center; justify-content: center; gap: 2px; height: 24px; border-radius: 9px; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden;
+    background: rgba(0,0,0,.25); border: 1px solid var(--line); color: var(--muted); }
+  .nxf .nc.empty { visibility: hidden; } .nxf .nc.off { opacity: .55; }
+  .nxf .nc.y { background: #2f9e62; border-color: #2f9e62; color: #fff; }
+  .nxf .nc.n { background: rgba(194,54,62,.22); border-color: rgba(255,120,120,.45); color: #ffb3b3; }
+  .nxf .nc.me { box-shadow: inset 0 0 0 1.5px rgba(245,196,81,.7); }
+  .nxf .nc .dots { display: inline-flex; gap: 2px; margin-left: 3px; } .nxf .nc .dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; animation: vdot 1.2s infinite; }
+  .nxf .nc .dots i:nth-child(2) { animation-delay: .2s; } .nxf .nc .dots i:nth-child(3) { animation-delay: .4s; }
+  .nxf .acts { display: flex; gap: 8px; }
+  .nxf .acts .btn { min-height: 44px; font-size: 15px; white-space: nowrap; min-width: 0; overflow: hidden; }
+  .nxf .acts .nx-no { flex: 1; } .nxf .acts .nx-yes { flex: 1.6; }
+  .nxf .acts .nx-no.sel { background: rgba(194,54,62,.28); border-color: rgba(255,120,120,.6); color: #ffc2c2; }
+  .nxf .acts .nx-yes.sel { background: #2f9e62; border-color: #2f9e62; color: #fff; }
+  /* đã chọn: thu gọn còn một dòng, vẫn đổi ý được */
+  .nxf.slim { padding: 9px 8px 8px 12px; }
+  .nxf.slim .h .btn { min-height: 36px; padding: 0 12px; font-size: 13.5px; border-radius: 11px; white-space: nowrap; }
+  .nxf.slim .q { font-size: 14.5px; } .nxf.slim .q.y { color: var(--ok); } .nxf.slim .q.n { color: #ffb3b3; }
+  /* màn phủ lùi xuống dưới thanh nổi để không bị che */
+  html.nx-on .ov { padding-top: calc(var(--nxh, 0px) + 14px); }
+  html.nx-on #chatLayer .ov.sheet .panel { max-height: calc(100dvh - var(--nxh, 0px) - 22px); }
+
   /* ===== Phòng chờ: Chơi / Không chơi (đổi ý được); đủ 2 người chơi thì đếm 10 giây ===== */
   .lb-panel { position: relative; overflow: hidden; }
   .lb-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(255,255,255,.06); }
@@ -727,6 +764,7 @@
 <div id="app"></div>
 <div class="rotate" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><b>Xoay dọc điện thoại để chơi</b><span>Ván vẫn tiếp tục, đồng hồ vẫn chạy</span></div>
 <div id="chatLayer"></div>
+<div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
 import * as E from './engine.mjs?v=20261211b';
@@ -1565,12 +1603,49 @@ function cardBtn(c, cls) {
 }
 const cardText = (c) => `<span class="${isRed(c) ? 'red' : ''}">${cardLabel(c)}</span>`;
 
+// Thanh nổi "Chơi ván sau?": chỉ hiện khi đang mở một màn phủ (chat, bài đã đánh, chi tiết, sổ tiền, menu…) trong lúc chọn,
+// vì khi đó thanh kết quả dưới bàn bị che. Chọn rồi thì thu gọn một dòng, vẫn đổi ý được tới hết giờ.
+const nxLayer = document.getElementById('nxLayer');
+function nxFloatHtml() {
+  if (!S || S.me < 0 || S.phase !== 'roundEnd' || !S.nextAsk || !S.game || !(modal || chatOpen)) return '';
+  if (S.nextAsk.until <= now()) return '';
+  const g = S.game, st = g.settlement || {}, ch = S.nextAsk.choice || {}, mine = ch[S.me], busy = pending === 'next' ? 'disabled' : '';
+  const myNet = seatNets(st, g.chops)[S.me];
+  const head = st.winner != null ? `<b>${esc(seatName(st.winner))}</b> ${winWord(st)}` : 'Ván hòa';
+  const bar = '<div class="nxf-bar"><div data-bar></div></div>';
+  if (mine === true || mine === false) {
+    const yes = mine === true, nWait = S.slots.filter((x, i) => x.claimed && x.online && ch[i] == null).length;
+    return `<div class="nxf slim">${bar}<div class="h"><span class="q ${yes ? 'y' : 'n'}">${yes ? '✓ Chơi ván sau' : '✕ Nghỉ ván sau'}</span>
+      <span class="sub">${nWait ? `chờ ${nWait} người` : 'đủ người'}</span><span class="sec" data-sec></span>
+      <button class="btn ${yes ? '' : 'primary'}" data-act="${yes ? 'nextNo' : 'nextYes'}" ${busy}>${yes ? 'Không chơi' : 'Chơi'}</button></div></div>`;
+  }
+  const chips = S.slots.map((x, i) => {
+    if (!x.claimed) return '<span class="nc empty"></span>';
+    const c = ch[i];
+    return `<span class="nc ${c === true ? 'y' : c === false ? 'n' : ''} ${i === S.me ? 'me' : ''} ${x.online ? '' : 'off'}">${c === true ? '✓ ' : c === false ? '✕ ' : ''}${esc(x.name)}${c == null ? '<i class="dots"><i></i><i></i><i></i></i>' : ''}</span>`;
+  }).join('');
+  return `<div class="nxf">${bar}
+    <div class="h"><span class="q">Chơi ván sau?</span><span class="sub">Ván ${S.gameNo} · ${head} · <span class="${tone(myNet)}">${money(myNet)}</span></span><span class="sec" data-sec></span></div>
+    <div class="nx-chips">${chips}</div>
+    <div class="acts"><button class="btn nx-no" data-act="nextNo" ${busy}>Không chơi</button><button class="btn primary nx-yes" data-act="nextYes" ${busy}>Chơi ván sau</button></div></div>`;
+}
+function renderNx() {
+  const html = nxFloatHtml();
+  if (nxLayer.__h !== html) {
+    nxLayer.__h = html; nxLayer.innerHTML = html;
+    document.documentElement.classList.toggle('nx-on', !!html);
+    if (html) { document.documentElement.style.setProperty('--nxh', nxLayer.firstElementChild.getBoundingClientRect().height + 'px'); tickTimers(); }
+  }
+  const f = nxLayer.firstElementChild;
+  if (f) { const low = S.nextAsk && S.nextAsk.until - now() < 5000; if (f.classList.contains('low') !== low) f.classList.toggle('low', low); }
+}
 function render() {
   if (drag && drag.active) { renderPending = true; return; } // đang kéo bài: vẽ lại sau khi thả
   const scroller = app.querySelector('.ov.top .panel');
   const before = snapshot();
   renderInner();
   if (chatOpen) updateChatStatus();
+  renderNx();
   const sc2 = app.querySelector('.ov.top .panel');
   // khung popup giữ nguyên thì tự giữ chỗ cuộn; chỉ khi phải dựng lại (đổi nội dung lớn) mới trả chỗ cuộn cũ
   if (scroller && sc2 && sc2 !== scroller && isFresh(sc2) && scroller.__m === modal) sc2.scrollTop = scroller.scrollTop;
@@ -1785,7 +1860,7 @@ function chatStatusHtml() {
   if (S.phase === 'roundEnd') {
     const st = g.settlement;
     const win = st && st.winner != null ? `<b>${esc(seatName(st.winner))}</b> ${winWord(st)}` : 'Ván hòa';
-    if (S.nextAsk) return { cls: '', html: `<span class="tx2">Ván ${S.gameNo} xong · ${win}</span>${S.nextAsk.choice[me] === true ? '' : '<button class="btn primary" data-act="nextYes">Chơi ván sau</button>'}` };
+    if (S.nextAsk) return { cls: '', html: `<span class="tx2">Ván ${S.gameNo} xong · ${win}</span>` }; // nút chọn nằm ở thanh nổi phía trên
     return { cls: '', html: `<span class="tx2">Ván ${S.gameNo} xong · ${win} · ${nReady}/${present}</span>${readyBtn}` };
   }
   if (g.active && !g.active[me]) return { cls: '', html: `<span class="tx2">Bạn nghỉ ván này · lượt <b>${esc(seatName(g.turn))}</b></span><span data-sec></span>` };
@@ -2421,7 +2496,7 @@ function tickTimers() {
     remindedFor = g.turnExpiresAt; buzz([60, 80, 60]); ting(2);
   }
 }
-setInterval(tickTimers, 200);
+setInterval(() => { tickTimers(); if (nxLayer.__h || (S && S.phase === 'roundEnd')) renderNx(); }, 200);
 
 function shareRoom() {
   const url = location.origin + location.pathname + (ROOM !== 'tlmb-fixed-4p' ? `?room=${encodeURIComponent(ROOM)}` : '');
@@ -2431,7 +2506,7 @@ function shareRoom() {
 
 // ================= EVENTS =================
 document.addEventListener('click', (e) => {
-  if (!app.contains(e.target) && !chatLayer.contains(e.target)) return;
+  if (!app.contains(e.target) && !chatLayer.contains(e.target) && !nxLayer.contains(e.target)) return;
   const cardEl = e.target.closest('.hand .card');
   if (cardEl && dragSuppressClick) { dragSuppressClick = false; return; }
   if (cardEl) {

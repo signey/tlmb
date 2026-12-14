@@ -37,7 +37,20 @@ export function normalize(room, rec) {
 }
 
 // Gộp các ván của mọi phòng lên một dòng thời gian (mỗi lúc chỉ có 1 ván diễn ra), tách buổi theo khoảng nghỉ.
+export const BAD_T = Date.UTC(2025, 0, 1); // giờ ván trước mốc này là giờ máy sai → lấy theo ván liền kề cùng phòng
 export function buildTimeline(list) {
+  const byRoom = new Map();
+  for (const g of list.filter(Boolean)) (byRoom.get(g.room) || byRoom.set(g.room, []).get(g.room)).push(g);
+  for (const arr of byRoom.values()) {
+    arr.sort((x, y) => x.no - y.no);
+    arr.forEach((g, i) => {
+      if (g.t0 >= BAD_T) return;
+      const prev = arr.slice(0, i).reverse().find((x) => x.t0 >= BAD_T), next = arr.slice(i + 1).find((x) => x.t0 >= BAD_T);
+      const dur = g.t1 >= BAD_T ? 0 : Math.max(0, g.t1 - g.t0);
+      g.t0 = prev ? prev.t1 + 1000 : next ? next.t0 - 60000 : g.t0;
+      if (g.t1 < BAD_T || g.t1 < g.t0) g.t1 = g.t0 + dur; g.badTime = true;
+    });
+  }
   const games = list.filter(Boolean).sort((a, b) => a.t0 - b.t0 || (a.room < b.room ? -1 : 1) || a.no - b.no);
   const sessions = [];
   let cur = null;
@@ -376,8 +389,13 @@ export function simSummary(results) {
 // ===== Hồ sơ từng người: phong độ, trình độ, phong cách, điểm mạnh/yếu, cách đối phó =====
 // Mọi chỉ số đều so với chính những người đang có trong khoảng ván được chọn (50 = trung bình bàn).
 const rate = (x) => (x && x.n ? x.d / x.n : null);
-export function profiles(games, anal, simResults = []) {
-  const sm = summarize(games, anal), hb = habits(games, anal), sim = simResults.length ? simSummary(simResults) : null;
+export function profiles(games, anal, evalResults = [], coachFn = null) {
+  const sm = summarize(games, anal), hb = habits(games, anal), co = evalResults.length && coachFn ? coachFn(evalResults) : null;
+  const gradedIds = new Set(evalResults.map((r) => r.id));
+  // tiền chia theo nguồn: cỡ thắng/thua trung bình cả bàn
+  let TW = 0, NW = 0, TL = 0, NL = 0;
+  for (const g of games) { if (g.winner == null) continue; for (const s of g.seats) { if (s === g.winner) { TW += g.delta[s]; NW++; } else { TL -= g.delta[s]; NL++; } } }
+  const awB = NW ? TW / NW : 0, alB = NL ? TL / NL : 0;
   const P = sm.players.filter((p) => p.games > 0);
   const out = {};
   for (const p of P) {
@@ -390,16 +408,22 @@ export function profiles(games, anal, simResults = []) {
     const bySess = new Map();
     for (const g of mine) { const x = bySess.get(g.session) || { session: g.session, t0: g.t0, n: 0, net: 0, w: 0, e: 0 }; x.n++; x.net += g.delta[s]; x.w += g.winner === s ? 1 : 0; x.e += pWin(g, s, k); bySess.set(g.session, x); }
     let cum = 0, cumE = 0; const curve = mine.map((g) => { cum += g.winner === s ? 1 : 0; cumE += pWin(g, s, k); return cum - cumE; });
-    // quyết định khó theo mô phỏng
+    // chấm bằng giải chính xác (bàn 2 người): cuối ván + quyết định khó
     let dec = null;
-    if (sim && sim.S[s]) {
-      let n = 0, cost = 0; const leaks = [];
-      for (const [typ, t] of Object.entries(sim.S[s])) {
-        const a = t.all; if (!a) continue; n += a.n; cost += a.cost;
-        for (const [sub, x] of Object.entries(t)) if (x.clear && x.n >= 6) leaks.push({ typ, sub, n: x.n, did: x.did, gain: x.gain, se: x.se, total: x.total });
-      }
-      dec = { n, cost, per: n ? cost / n : null, leaks: leaks.sort((a, b) => Math.abs(b.total) - Math.abs(a.total)) };
+    if (co) {
+      const e = co.end[s], sits = co.sit.map((x) => ({ ...(x.per[s] || { n: 0, judged: 0, right: 0, loss: 0 }), id: x.id, label: x.label, short: x.short, act: x.act, pass: x.pass, verdict: x.verdict, mean: x.mean })).filter((x) => x.n);
+      const dn = sits.reduce((t, x) => t + x.judged - (x.dupJ || 0), 0), dl = sits.reduce((t, x) => t + x.loss - (x.dupL || 0), 0); // bàn 3–4 người: quyết định khó đã nằm trong phần cuối ván
+      const n = (e ? e.n : 0) + dn, cost = (e ? e.loss : 0) + dl;
+      const leaks = sits.filter((x) => x.judged >= 3 && x.right / x.judged <= 0.67 && x.loss >= 10000).sort((a, b) => b.loss - a.loss);
+      const top = co.mistakes.filter((m) => m.s === s).slice(0, 3);
+      dec = { n, cost, per: n ? cost / n : null, end: e || null, sits, leaks, top, games: mine.filter((g) => gradedIds.has(g.id)).length };
     }
+    // tiền chia theo nguồn
+    const wonG = mine.filter((g) => g.winner === s), lostG = mine.filter((g) => g.winner != null && g.winner !== s);
+    const W = wonG.length, L = lostG.length, Wexp = mine.filter((g) => g.winner != null).reduce((t, g) => t + pWin(g, s, sm.k), 0);
+    const aw = W ? wonG.reduce((t, g) => t + g.delta[s], 0) / W : awB, al = L ? -lostG.reduce((t, g) => t + g.delta[s], 0) / L : alB;
+    const money = { luck: Wexp * awB - (W + L - Wexp) * alB, wins: (W - Wexp) * (awB + alB), winSize: W * (aw - awB), lossSize: -L * (al - alB), aw, al, awB, alB };
+    money.other = p.net - (money.luck + money.wins + money.winSize + money.lossSize);
     const face = T.face || {};
     out[s] = {
       s, name: p.name, games: p.games, p,
@@ -417,7 +441,7 @@ export function profiles(games, anal, simResults = []) {
         face: Object.fromEntries(Object.entries(face).map(([r, x]) => [r, { ...x, p: x.n ? x.d / x.n : null }])),
         chop: p.chopsMade, chopped: p.chopsTaken,
       },
-      dec,
+      dec, money,
     };
   }
   // điểm thành phần (50 = trung bình những người trong khoảng chọn, mỗi độ lệch chuẩn = 15 điểm)
@@ -425,7 +449,7 @@ export function profiles(games, anal, simResults = []) {
     { key: 'win', label: 'Thắng vượt mức bài', w: 2, get: (x) => x.m.dev, good: 1, fmt: (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}/100 ván` },
     { key: 'loss', label: 'Thua nhẹ (ít lá khi thua)', w: 1, get: (x) => x.m.left, good: -1, fmt: (v) => `${v.toFixed(1)} lá` },
     { key: 'punish', label: 'Thắng đậm (đối thủ còn nhiều lá)', w: 1, get: (x) => x.m.oppLeft, good: 1, fmt: (v) => `${v.toFixed(1)} lá` },
-    { key: 'dec', label: 'Quyết định khó (theo mô phỏng)', w: 2, get: (x) => (x.dec && x.dec.n >= 10 ? x.dec.per : null), good: -1, fmt: (v) => `mất ${(v / 1000).toFixed(1)}k/lần` },
+    { key: 'dec', label: 'Chính xác (so với đánh hoàn hảo)', w: 2, get: (x) => (x.dec && x.dec.n >= 30 ? x.dec.per : null), good: -1, fmt: (v) => `mất ${(v / 1000).toFixed(1)}k/nước` },
     { key: 'read', label: 'Khó đọc (tốc độ bấm không lộ bài)', w: 0.5, get: (x) => (x.m.fastClean != null && x.m.slowHad != null ? (x.m.fastClean + x.m.slowHad) / 2 : null), good: -1, fmt: (v) => `lộ ${Math.round(v * 100)}%` },
     { key: 'pick', label: 'Chọn ván (giữ ván bài đẹp)', w: 0.5, get: (x) => (x.m.lock != null && x.m.lockGain != null ? x.m.lock * Math.max(0, x.m.lockGain) : null), good: 1, fmt: (v) => `+${v.toFixed(2)} điểm bài` },
   ];
