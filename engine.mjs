@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261211b';
+export const APP_V = '20261214a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -342,6 +342,7 @@ const nextMs = () => (typeof globalThis.__TLMB_NEXT_MS === 'number' ? globalThis
 export const LOBBY_ASK_MS = 10000;
 const lobbyMs = () => (typeof globalThis.__TLMB_LOBBY_MS === 'number' ? globalThis.__TLMB_LOBBY_MS : LOBBY_ASK_MS);
 export const DEAL_ANIM_MS = 2200; // hiệu ứng xào + chia bài đầu ván → cộng vào lượt đầu cho công bằng
+export const INSTANT_EXTRA_MS = 15000; // tới trắng: thêm thời gian chọn chơi ván sau (có màn triệu hồi, cả bàn còn đang bàng hoàng)
 
 // Trạng thái: lobby → playing → roundEnd → playing …  (pause là cờ trong playing)
 export class RoomStateMachine {
@@ -688,7 +689,7 @@ export class RoomStateMachine {
       g.lastSeat = quad2;
       this.bump({ kind: 'start', seat: quad2, text: `Ván ${this.gameNo}${redeals ? ` (chia lại lần ${redeals})` : ''}: ${this.name(quad2)} được chia tứ quý 2${absent.length ? ` · không có ${absent.join(', ')}` : ''}` });
       const r = this.finish(quad2, now);
-      if (this.nextAsk) this.nextAsk.until += DEAL_ANIM_MS + (reseated ? SEAT_ANNOUNCE_MS : 0); // chờ hiệu ứng chia bài xong mới tính 10 giây
+      if (this.nextAsk) this.nextAsk.until += DEAL_ANIM_MS + INSTANT_EXTRA_MS + (reseated ? SEAT_ANNOUNCE_MS : 0); // chờ hiệu ứng chia bài xong mới tính, cộng thêm 15 giây cho tới trắng
       return r;
     }
     this.bump({ kind: 'start', seat: opener, text: `Ván ${this.gameNo}${redeals ? ` (chia lại lần ${redeals})` : ''}: ${this.name(opener)} đi trước${firstGame ? ` (có ${cardLabel(mustInclude)})` : ''}${absent.length ? ` · không có ${absent.join(', ')}` : ''}` });

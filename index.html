@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261211b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261214a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -739,6 +739,48 @@
   .chop-fx .big span { display: inline-block; margin-top: 4px; padding: 4px 12px; border-radius: 999px; background: rgba(10,20,16,.9); border: 1px solid rgba(255,140,140,.5); color: #ffd1d1; font-size: 14px; font-weight: 700; }
   .chop-fx .coin { position: absolute; left: 0; top: 0; padding: 5px 11px; border-radius: 999px; font-weight: 800; font-size: 15px; color: #2b1a00;
     background: linear-gradient(135deg, #ffe08a, #f5b52e); box-shadow: 0 4px 14px rgba(0,0,0,.45), 0 0 0 2px rgba(255,255,255,.6); white-space: nowrap; }
+  .resbar.pre { visibility: hidden; } /* tới trắng: giữ chỗ trong lúc diễn chia bài, hiện sau */
+  /* ===== Tới trắng: màn "triệu hồi" tứ quý 2 ===== */
+  .summon { position: fixed; inset: 0; z-index: 13; pointer-events: none; overflow: hidden; }
+  .summon .sm-dark { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 42%, rgba(18,10,2,.88), rgba(0,0,0,.97) 70%); }
+  .summon .sm-black { position: absolute; inset: 0; opacity: 0; background: #000; }
+  .summon .sm-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 42%, #fff8de, rgba(255,226,140,.6) 40%, rgba(255,200,80,0) 75%); }
+  .summon .sm-stage { position: absolute; width: 0; height: 0; }
+  .summon .sm-stage > * { position: absolute; left: 0; top: 0; }
+  .summon .sm-rays { width: 760px; height: 760px; margin: -380px 0 0 -380px; border-radius: 50%; opacity: 0;
+    background: repeating-conic-gradient(from 0deg, rgba(255,205,90,0) 0deg 7deg, rgba(255,214,110,.55) 8deg 10deg, rgba(255,205,90,0) 11deg 15deg);
+    -webkit-mask-image: radial-gradient(circle, #000 8%, rgba(0,0,0,.6) 30%, transparent 62%); mask-image: radial-gradient(circle, #000 8%, rgba(0,0,0,.6) 30%, transparent 62%); }
+  .summon .sm-rays { animation: smspin 14s linear infinite; will-change: transform; }
+  .summon .sm-seal { width: min(88vw, 380px); aspect-ratio: 1; translate: -50% -50%; opacity: 0; filter: drop-shadow(0 0 7px rgba(255,190,60,.95)); }
+  .summon .sm-seal svg { width: 100%; height: 100%; overflow: visible; }
+  .summon .sm-seal svg * { fill: none; stroke: #ffd56a; stroke-width: 1.6; }
+  .summon .sm-seal .thin { stroke-width: .7; opacity: .85; }
+  .summon .sm-seal .draw { stroke-dasharray: 1; }
+  .summon .sm-seal .tk line { stroke-width: .8; opacity: .8; }
+  .summon .sm-seal .su text { fill: #ffe08a; stroke: none; font-size: 11px; text-anchor: middle; dominant-baseline: central; }
+  .summon .sm-seal { animation: smspin 20s linear infinite; will-change: transform; } /* cả vòng ấn xoay như một lớp: máy chỉ xoay ảnh, không vẽ lại hiệu ứng phát sáng mỗi khung hình */
+  .summon .sm-seal .star rect { stroke-width: 1.2; }
+  @keyframes smspin { to { transform: rotate(360deg); } }
+  .summon .sm-pillar { width: 150px; height: 200vh; margin: -100vh 0 0 -75px; opacity: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,226,140,.35) 30%, rgba(255,248,220,.95) 50%, rgba(255,226,140,.35) 70%, transparent); filter: blur(6px); }
+  .summon .sm-wave { width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%; border: 3px solid rgba(255,225,130,.95); box-shadow: 0 0 24px rgba(255,200,80,.9), inset 0 0 24px rgba(255,200,80,.6); opacity: 0; }
+  .summon .sm-spark { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 6px 2px rgba(255,200,80,.9); opacity: 0; }
+  .summon .sm-card { opacity: 0; }
+  .summon .sm-card .fc { position: absolute; inset: 0; border-radius: 8px; }
+  .summon .sm-card .sm-b { background: repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 4px, transparent 4px 8px), linear-gradient(135deg, #b03a48, #6e1724); border: 1.5px solid rgba(255,255,255,.75); }
+  .summon .sm-card .sm-f { transform: scaleX(0); }
+  .summon .sm-card .sm-f .card { box-shadow: 0 0 0 2px rgba(255,214,110,.9), 0 0 22px 4px rgba(255,190,60,.55), 0 8px 18px rgba(0,0,0,.5); transition: box-shadow .4s ease; }
+  .summon .sm-card.lit .sm-f .card { box-shadow: 0 0 0 2.5px #ffe08a, 0 0 30px 8px rgba(255,200,70,.75), 0 8px 18px rgba(0,0,0,.5); }
+  .summon .sm-card.max .sm-f .card { box-shadow: 0 0 0 3px #fff2c0, 0 0 46px 14px rgba(255,210,90,.85), 0 8px 18px rgba(0,0,0,.5); }
+  .summon .sm-title { translate: -50% -50%; text-align: center; white-space: nowrap; opacity: 0; }
+  .summon .sm-title b { display: block; font-size: 54px; line-height: 1.1; font-weight: 900; font-style: italic; letter-spacing: 2px; padding: 0 8px;
+    background: linear-gradient(180deg, #fffbe8 10%, #ffd86b 55%, #e09b1c 90%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 10px rgba(255,190,60,.85)) drop-shadow(0 3px 0 #8a5a08); }
+  .summon .sm-title span { display: inline-block; margin-top: 6px; padding: 4px 14px; border-radius: 999px; background: rgba(20,12,2,.85); border: 1px solid rgba(255,214,110,.6); color: #ffe7a6; font-size: 14px; font-weight: 700; letter-spacing: .5px; }
+
+  .chop-fx.gold .big b { color: #fff7d6; text-shadow: 0 0 2px #6b4200, 0 3px 0 #b07a12, 0 6px 18px rgba(0,0,0,.55), 0 0 30px rgba(255,200,60,.8); -webkit-text-stroke: 1.5px #a86f0c; }
+  .chop-fx.gold .big span { border-color: rgba(245,196,81,.6); color: #ffe9a8; }
+  .chop-fx .glow { position: absolute; left: 50%; width: 320px; height: 320px; border-radius: 50%; background: radial-gradient(circle, rgba(255,214,90,.55), rgba(255,214,90,.18) 45%, transparent 70%); }
   .chop-fx .slash { position: absolute; height: 6px; border-radius: 3px; background: linear-gradient(90deg, transparent, #fff 30%, #ffd1d1 70%, transparent); box-shadow: 0 0 16px rgba(255,90,90,.9); transform-origin: 50% 50%; }
   /* ===== Kích thước cố định: ô người chơi, chiếu, thanh gợi ý không co giãn theo hành động ===== */
   .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr); }
@@ -767,7 +809,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261211b';
+import * as E from './engine.mjs?v=20261214a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -876,7 +918,18 @@ function swish(dur = 0.22, vol = 0.07) {
   } catch {}
 }
 // Xào bài giữa bàn rồi chia vòng cho từng người đang chơi. Trả về thời điểm (ms) bài trên tay mình bắt đầu lật lên.
-let dealLayer = null, dealRevealAt = 0; // lớp hiệu ứng đang chạy; thời điểm bài trên tay bắt đầu lật lên
+let dealLayer = null, dealRevealAt = 0, dealEndAt = 0; // lớp hiệu ứng đang chạy; lúc bài trên tay bắt đầu lật lên; lúc chia xong
+// Tới trắng (được chia tứ quý 2): ván kết thúc ngay lúc chia. Thay vì hiện kết quả tức thì, vẫn diễn như ván thường:
+//   giai đoạn 0 — xào + chia bài, bài lên tay (bàn trống, ô người chơi như đầu ván)
+//   giai đoạn 1 — "triệu hồi": cả màn hình tối lại, vòng ấn sáng lên, 4 lá 2 lần lượt hiện ra và lật mặt, chữ "Tới trắng",
+//                 rồi 4 lá bay xuống giữa bàn và màn hình sáng lại
+//   giai đoạn 2 — lật bài mọi người + thanh kết quả (như hết ván thường)
+let insta = null; // { id, revealAt, resultAt }
+function instaStage() {
+  if (!insta || !S || !S.game || dealId(S) !== insta.id) return 2;
+  const t = Date.now();
+  return t < insta.revealAt ? 0 : t < insta.resultAt ? 1 : 2;
+}
 let dealBase = 0, dealQ = [], dealTick = null, dealGame = null;
 function stopDeal() {
   if (dealLayer) dealLayer.remove();
@@ -946,6 +999,7 @@ function dealFx(startDelay = 0) {
     k++;
   }
   const end = startDelay + SH + k * GAP + FLY;
+  dealEndAt = dealBase + end;
   const reveal = startDelay + SH + Math.max(0, k - targets.length) * GAP; // tay mình lật lên lúc vòng chia cuối bắt đầu
   dealAt(reveal, () => { app.classList.remove('deal-hide'); dropHand(); }); // tay mình lật lên lúc vòng chia cuối
   dealAt(reveal + 200, () => app.classList.remove('dealing'));
@@ -955,8 +1009,116 @@ function dealFx(startDelay = 0) {
   return reveal;
 }
 
+const SUMMON_MS = 5100; // thời lượng màn "triệu hồi" tứ quý 2 (1,2 giây đầu: màn hình tối sầm, không thấy gì)
+function startInsta() {
+  if (!dealLayer || !insta) { insta = null; render(); return; } // không chia được (không thấy bàn…): hiện kết quả luôn
+  const id = insta.id;
+  insta.revealAt = dealEndAt + 200;
+  insta.resultAt = insta.revealAt + SUMMON_MS;
+  setTimeout(() => {
+    if (!insta || insta.id !== id || !S || dealId(S) !== id) return;
+    summonFx(insta.resultAt);
+  }, Math.max(0, insta.revealAt - Date.now()));
+  setTimeout(() => {
+    if (!insta || insta.id !== id || !S || dealId(S) !== id) return;
+    const g = S.game;
+    insta = null; animState.endShown = null; // lật bài + thanh kết quả chạy hiệu ứng như hết ván thường
+    if (g && g.table) animState.tableKey = `${g.table.seat}:${g.table.combo.cards.join(',')}`; // 4 lá đã được hiệu ứng đặt xuống bàn, không bay lại
+    render();
+    const rb = app.querySelector('.resbar');
+    if (rb) rb.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
+  }, Math.max(0, insta.resultAt - Date.now()));
+}
+// tiếng "ầm" trầm khi triệu hồi xong (đi theo công tắc Âm báo)
+function boom(vol = 0.32) {
+  if (!soundOn || !audioCtx || audioCtx.state !== 'running') return;
+  try {
+    const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(36, t + 0.8);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + 1);
+    o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 1.05);
+  } catch {}
+  swish(0.25, 0.09);
+}
+// Vòng ấn: vòng tròn kép, vạch chia, ký hiệu ♠♣♦♥ chạy quanh, sao tám cánh ở giữa (vẽ tay, nét vàng phát sáng)
+function sealSvg() {
+  const ticks = Array.from({ length: 72 }, (_, i) => { const a = (i * 5 * Math.PI) / 180, r1 = i % 6 ? 86.5 : 84.5; return `<line x1="${(Math.cos(a) * r1).toFixed(2)}" y1="${(Math.sin(a) * r1).toFixed(2)}" x2="${(Math.cos(a) * 91).toFixed(2)}" y2="${(Math.sin(a) * 91).toFixed(2)}"/>`; }).join('');
+  const suits = Array.from({ length: 12 }, (_, i) => { const a = i * 30 - 90, r = (a * Math.PI) / 180, x = (Math.cos(r) * 75).toFixed(2), y = (Math.sin(r) * 75).toFixed(2); return `<text x="${x}" y="${y}" transform="rotate(${a + 90} ${x} ${y})">${'♠♣♦♥'[i % 4]}</text>`; }).join('');
+  const sq = (rot) => `<rect x="-46" y="-46" width="92" height="92" transform="rotate(${rot})"/>`;
+  return `<svg viewBox="-100 -100 200 200" aria-hidden="true">
+    <g class="ring"><circle r="92" pathLength="1" class="draw"/><circle r="83" pathLength="1" class="draw thin"/><g class="tk">${ticks}</g><g class="su">${suits}</g><circle r="66" pathLength="1" class="draw"/></g>
+    <g class="star">${sq(0)}${sq(45)}<circle r="46" class="thin"/><circle r="30" class="thin"/></g></svg>`;
+}
+function summonFx(endAt) {
+  const g = S && S.game, st = g && g.settlement; if (!st || st.winner == null || !g.table) return;
+  const twos = [...g.table.combo.cards].sort((a, b) => a - b); // ♠ ♣ ♦ ♥, lá ♥ to nhất ra sau cùng
+  const tb = app.querySelector('.table'), tr = tb ? tb.getBoundingClientRect() : null;
+  const cx = tr ? tr.left + tr.width / 2 : innerWidth / 2, cy = tr ? tr.top + tr.height / 2 : innerHeight * 0.4;
+  const tcw = parseFloat(tb && tb.style.getPropertyValue('--tcw')) || 64;
+  const dur = endAt - Date.now(); // cả màn, khớp mốc hiện kết quả
+  const OUT = dur - 520; // lúc màn tối bắt đầu tan + 4 lá bay xuống bàn
+  const BLACK = 1200, T0 = BLACK + 520, GAPC = 330, CH = T0 + 3 * GAPC + 700; // tối sầm ~1 giây → vòng ấn vẽ ra → lá đầu trồi lên → bùng nổ sau lá cuối
+  if (OUT < CH + 500) return; // bị trễ (máy bận, vừa chuyển tab…): bỏ màn triệu hồi, kết quả hiện đúng giờ
+  const o = (ms) => Math.max(0, Math.min(1, ms / dur)); // mốc thời gian → vị trí trong cả màn
+  const layer = document.createElement('div'); layer.className = 'summon'; document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), dur + 260);
+  const el = (cls) => { const d = document.createElement('div'); d.className = cls; layer.appendChild(d); return d; };
+  // 1) màn hình tối sầm: đen kịt ~1 giây không thấy gì, rồi mới hé ra vòng ấn
+  const dark = el('sm-dark');
+  dark.animate([{ opacity: 0 }, { opacity: 1, offset: o(180) }, { opacity: 1, offset: o(OUT) }, { opacity: 0 }], { duration: dur, easing: 'linear', fill: 'forwards' });
+  const black = el('sm-black');
+  black.animate([{ opacity: 0 }, { opacity: 1, offset: o(180) }, { opacity: 1, offset: o(BLACK) }, { opacity: 0, offset: o(BLACK + 450) }, { opacity: 0 }], { duration: dur, easing: 'linear', fill: 'forwards' });
+  // 2) sân khấu giữa bàn: tia sáng xoay, vòng ấn vẽ dần ra
+  const scx = cx, scy = Math.max(190, Math.min(innerHeight * 0.46, cy + 20));
+  const stage = el('sm-stage'); stage.style.left = scx + 'px'; stage.style.top = scy + 'px';
+  const put = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; stage.appendChild(d); return d; };
+  const rays = put('sm-rays');
+  rays.animate([{ opacity: 0, scale: '.6' }, { opacity: 0, scale: '.6', offset: o(BLACK) }, { opacity: 0.45, scale: '1', offset: o(BLACK + 975) }, { opacity: 0.45, scale: '1', offset: o(CH - 300) }, { opacity: 1, scale: '1.15', offset: o(CH) }, { opacity: 0.7, scale: '1.15', offset: o(OUT) }, { opacity: 0, scale: '1.3' }], { duration: dur, fill: 'forwards' });
+  const seal = put('sm-seal', sealSvg());
+  seal.animate([{ opacity: 0, scale: '.35', rotate: '-60deg' }, { opacity: 0, scale: '.35', rotate: '-60deg', offset: o(BLACK), easing: 'cubic-bezier(.2,.8,.2,1)' }, { opacity: 1, scale: '1', rotate: '0deg', offset: o(BLACK + 860) }, { opacity: 1, scale: '1', rotate: '0deg', offset: o(CH - 100) }, { opacity: 1, scale: '1.08', rotate: '0deg', offset: o(CH + 150) }, { opacity: 0.9, scale: '1.04', rotate: '0deg', offset: o(OUT) }, { opacity: 0, scale: '1.5', rotate: '0deg' }], { duration: dur, fill: 'forwards' }); // nhịp chậm-nhanh đặt theo từng đoạn, không phủ cả màn
+  seal.querySelectorAll('.draw').forEach((c, i) => c.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 750, delay: BLACK + 120 + i * 120, easing: 'ease-out', fill: 'both' }));
+  const pillar = put('sm-pillar');
+  // 3) bốn lá 2 lần lượt trồi lên giữa vòng ấn rồi lật mặt; mỗi lá loé sáng + tia lửa + rung nhẹ
+  const W = Math.min(84, innerWidth * 0.2), H = W * 1.4, step = W * 0.82;
+  const shake = (amp, ms) => stage.animate([{ translate: '0 0' }, { translate: `${-amp}px ${amp * 0.4}px` }, { translate: `${amp * 0.8}px ${-amp * 0.5}px` }, { translate: `${-amp * 0.5}px 0` }, { translate: '0 0' }], { duration: ms, composite: 'add' });
+  const sparks = (x, y, n, spread) => { for (let i = 0; i < n; i++) { const p = put('sm-spark'); const a = Math.random() * Math.PI * 2, d = spread * (0.5 + Math.random() * 0.8);
+    p.animate([{ translate: `${x}px ${y}px`, opacity: 1, scale: '1' }, { translate: `${x + Math.cos(a) * d}px ${y + Math.sin(a) * d - 20}px`, opacity: 0, scale: '.3' }], { duration: 500 + Math.random() * 400, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'forwards' }); } };
+  const cards = twos.map((c, i) => {
+    const x = (i - 1.5) * step, y = i === 0 || i === 3 ? 10 : 0, rot = (i - 1.5) * 6;
+    const w = put('sm-card'); w.style.width = W + 'px'; w.style.height = H + 'px'; w.style.margin = `${-H / 2}px 0 0 ${-W / 2}px`;
+    w.innerHTML = `<div class="fc sm-b"></div><div class="fc sm-f">${cardHtml(c, 'two')}</div>`;
+    w.querySelector('.card').style.cssText = `--cw:${W}px;--ch:${H}px;font-size:${(H * 0.225).toFixed(1)}px;padding:${(H * 0.06).toFixed(1)}px 0 0 ${(H * 0.06).toFixed(1)}px`;
+    const at = T0 + i * GAPC;
+    w.animate([{ translate: `${x}px ${y + 170}px`, rotate: '0deg', scale: '.5', opacity: 0 }, { translate: `${x}px ${y - 14}px`, rotate: `${rot}deg`, scale: '1.06', opacity: 1, offset: 0.75 }, { translate: `${x}px ${y}px`, rotate: `${rot}deg`, scale: '1', opacity: 1 }],
+      { duration: 420, delay: at, easing: 'cubic-bezier(.2,.9,.3,1.1)', fill: 'both' });
+    // lật mặt (2D cho chắc chạy mọi máy): mặt lưng co lại, mặt bài nở ra
+    w.querySelector('.sm-b').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 150, delay: at + 330, easing: 'ease-in', fill: 'both' });
+    w.querySelector('.sm-f').animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 170, delay: at + 480, easing: 'ease-out', fill: 'both' });
+    setTimeout(() => { if (!layer.isConnected) return; w.classList.add('lit'); sparks(x, y, 10, 70); shake(3, 220); swish(0.07, 0.07); }, at + 480);
+    return { w, x, y, rot };
+  });
+  // 4) dồn sức: cột sáng phóng lên, loé trắng, sóng xung kích, chữ "Tới trắng" đập xuống
+  pillar.animate([{ opacity: 0, scale: '0 1' }, { opacity: 1, scale: '1 1', offset: 0.35 }, { opacity: 0, scale: '1.6 1' }], { duration: 700, delay: CH - 380, easing: 'ease-out', fill: 'both' });
+  const flash = el('sm-flash');
+  flash.animate([{ opacity: 0 }, { opacity: 0.85, offset: 0.15 }, { opacity: 0 }], { duration: 520, delay: CH, easing: 'ease-out', fill: 'both' });
+  const wave = put('sm-wave');
+  wave.animate([{ scale: '.2', opacity: 1 }, { scale: '3.2', opacity: 0 }], { duration: 800, delay: CH, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'forwards' });
+  setTimeout(() => { if (!layer.isConnected) return; boom(); shake(9, 420); sparks(0, 0, 26, 190); cards.forEach((k) => k.w.classList.add('max')); }, CH);
+  const title = put('sm-title', `<b>Tới trắng</b><span>${esc(seatName(st.winner))} · tứ quý 2</span>`);
+  title.style.top = `${-H / 2 - 78}px`;
+  title.animate([{ opacity: 0, scale: '2.4' }, { opacity: 1, scale: '.94', offset: 0.5 }, { opacity: 1, scale: '1' }], { duration: 380, delay: CH, easing: 'cubic-bezier(.2,.9,.2,1)', fill: 'both' });
+  title.animate([{ opacity: 1 }, { opacity: 0, translate: '-50% -80%' }], { duration: 380, delay: OUT, fill: 'forwards' });
+  // 5) tan: 4 lá bay xuống đúng chỗ trên bàn, màn hình sáng lại
+  const tstep = tcw * 0.516;
+  cards.forEach((k, i) => {
+    const tx = cx - scx + (i - 1.5) * tstep, ty = cy - scy + 6;
+    k.w.animate([{ translate: `${k.x}px ${k.y}px`, rotate: `${k.rot}deg`, scale: '1' }, { translate: `${tx}px ${ty}px`, rotate: '0deg', scale: `${tcw / W}` }],
+      { duration: 460, delay: OUT + i * 25, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+  });
+}
+
 function animateAfter(before) {
-  if (dealLayer && !(S && S.game && S.phase === 'playing' && dealId(S) === dealGame)) stopDeal();
+  if (dealLayer && !(S && S.game && (S.phase === 'playing' || instaStage() < 2) && dealId(S) === dealGame)) stopDeal();
   // khung popup đã mở từ trước mà phải dựng lại: không chạy lại hiệu ứng mở
   app.querySelectorAll('.ov').forEach((ov) => { if (isFresh(ov) && before.ovs.has(ovKey(ov))) ov.classList.add('noanim'); });
   if (!S || !S.game || reduceMotion() || !Element.prototype.animate) { if (S) animState.gameNo = dealId(S); return; }
@@ -969,9 +1131,11 @@ function animateAfter(before) {
   const cards = [...app.querySelectorAll('.hand .card')];
   // ván mới: xào + chia trước (đợi màn đổi chỗ ngồi nếu có), rồi bài trên tay mới lật lên
   // (mở lại trang giữa ván thì không chia lại — chỉ chia khi vừa thấy ván mới, hoặc ván vừa bắt đầu chưa ai đánh)
-  const freshDeal = newDeal && S.phase === 'playing' && (sawPrev || (g.dealtAt ? now() - g.dealtAt < 1500 : g.turnExpiresAt - (Date.now() + offset) > E.TURN_MS));
+  const instaNew = newDeal && instaStage() === 0;
+  const freshDeal = (newDeal && S.phase === 'playing' && (sawPrev || (g.dealtAt ? now() - g.dealtAt < 1500 : g.turnExpiresAt - (Date.now() + offset) > E.TURN_MS))) || instaNew;
   const t0 = Date.now();
   if (freshDeal) dealRevealAt = t0 + dealFx(seatAnn ? Math.max(0, seatAnn.until - t0) : 0);
+  if (instaNew) startInsta();
   // render lại trong lúc đang chia (có người vào/ra, hết màn đổi chỗ…) → bài trên tay vẫn chờ chia xong mới lật
   const revealing = dealRevealAt > t0; // đang chia: bài trên tay còn ẩn, tới lúc lật sẽ rơi xuống cả loạt (dropHand)
   if (!revealing && !dealLayer) app.classList.remove('dealing', 'deal-hide');
@@ -997,7 +1161,7 @@ function animateAfter(before) {
   }
 
   // bài mới lên bàn: bay vào từ phía người vừa đánh
-  const tableKey = g.table ? `${g.table.seat}:${g.table.combo.cards.join(',')}` : null;
+  const tableKey = g.table && instaStage() > 1 ? `${g.table.seat}:${g.table.combo.cards.join(',')}` : null; // tới trắng: tứ quý 2 do hiệu ứng triệu hồi đặt xuống
   if (tableKey && tableKey !== animState.tableKey && !newDeal) {
     const ord = S.seatOrder || [0, 1, 2, 3];
     const rel = (ord.indexOf(g.table.seat) - ord.indexOf(S.me) + 4) % 4; // 0 mình, 1 phải, 2 trên, 3 trái
@@ -1074,7 +1238,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261211b'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261214a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1453,12 +1617,16 @@ function onState(st) {
     if (prev && prev.gameNo !== st.gameNo && g.reseated && st.phase !== 'lobby' && st.me >= 0) showSeatAnn(st.gameNo);
     if (!prev || dealId(prev) !== dealId(st)) loadOrder();
   }
+  // vừa chia ra tới trắng (đang xem bàn, không phải mở lại trang): diễn chia bài trước rồi mới lộ kết quả
+  if (g && prev && st.phase === 'roundEnd' && st.me >= 0 && g.settlement && g.settlement.instant && dealId(prev) !== dealId(st)
+    && !reduceMotion() && Element.prototype.animate && !document.hidden && g.dealtAt && now() - g.dealtAt < 3000 + (g.reseated ? E.SEAT_ANNOUNCE_MS : 0))
+    insta = { id: dealId(st), revealAt: Infinity, resultAt: Infinity };
   const ev = st.lastEvent;
   if (ev && ev.v > lastV && lastV !== -1) {
     const nm = (i) => (st.slots[i] ? st.slots[i].name : '');
     if (ev.kind === 'chop' && isQuadPlay(ev.cards)) { const e2 = ev; requestAnimationFrame(() => chopFx(e2)); }
     else if (ev.kind === 'chop') showToast(`${nm(ev.seat)} chặt ${nm(ev.victim)} · ${formatMoney(ev.amount).replace('+', '')}${/ăn luôn/.test(ev.text) ? ' · ăn đè' : ''}`)
-    else if (ev.kind === 'end' && st.game && st.game.settlement && st.game.settlement.instant) showToast(`${nm(ev.seat)} được chia tứ quý 2 · tới trắng!`);
+    else if (ev.kind === 'end' && st.game && st.game.settlement && st.game.settlement.instant) { if (!insta) showToast(`${nm(ev.seat)} được chia tứ quý 2 · tới trắng!`); }
     else if (ev.kind === 'info' && st.phase === 'playing' && /mất kết nối|vào lại/.test(ev.text)) showToast(`${nm(ev.seat)} ${/mất kết nối/.test(ev.text) ? 'mất kết nối' : 'đã vào lại'}`);
   }
   if (st.lastEvent) lastV = st.lastEvent.v; else if (lastV === -1) lastV = 0;
@@ -1607,7 +1775,7 @@ const cardText = (c) => `<span class="${isRed(c) ? 'red' : ''}">${cardLabel(c)}<
 // vì khi đó thanh kết quả dưới bàn bị che. Chọn rồi thì thu gọn một dòng, vẫn đổi ý được tới hết giờ.
 const nxLayer = document.getElementById('nxLayer');
 function nxFloatHtml() {
-  if (!S || S.me < 0 || S.phase !== 'roundEnd' || !S.nextAsk || !S.game || !(modal || chatOpen)) return '';
+  if (!S || S.me < 0 || S.phase !== 'roundEnd' || !S.nextAsk || !S.game || !(modal || chatOpen) || instaStage() < 2) return '';
   if (S.nextAsk.until <= now()) return '';
   const g = S.game, st = g.settlement || {}, ch = S.nextAsk.choice || {}, mine = ch[S.me], busy = pending === 'next' ? 'disabled' : '';
   const myNet = seatNets(st, g.chops)[S.me];
@@ -1908,7 +2076,8 @@ function closeChat() {
 
 function header() {
   const me = S.me;
-  const bal = me >= 0 ? S.ledger[me] : 0;
+  let bal = me >= 0 ? S.ledger[me] : 0;
+  if (me >= 0 && S.game && S.game.settlement && S.phase === 'roundEnd' && instaStage() < 2) bal -= seatNets(S.game.settlement, S.game.chops)[me] || 0; // tới trắng đang diễn: chưa lộ tiền
   const g = S.game;
   const title = me < 0 ? 'Tiến Lên Miền Bắc'
     : S.phase === 'lobby' || !g ? 'Phòng chờ'
@@ -2029,6 +2198,9 @@ function oppHtml(seat, pos) {
   if (g.active && !g.active[seat]) {
     return `<div class="opp ${pos} sitout ${s.watch && s.online ? 'watching' : ''}" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="nm">${esc(s.name)}</div><div class="cnt">${s.watch && s.online ? '👁 Đang xem' : 'Nghỉ ván này'}</div></div>`;
   }
+  if (S.phase === 'roundEnd' && g.hands && instaStage() < 2) { // tới trắng, đang diễn chia bài: ô như đầu ván
+    return `<div class="opp ${pos}" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}</div><div class="cnt"><span class="back"></span>${(g.hands[seat] || []).length} lá</div></div>`;
+  }
   if (S.phase === 'roundEnd' && g.hands) {
     const st = g.settlement || {};
     const net = seatNets(st, g.chops)[seat];
@@ -2097,8 +2269,9 @@ function board() {
   const exact = SE.findMove(moves, [...selected]);
   const hintCards = new Set(selected.size ? filtered.flatMap((m) => m.cards) : []);
 
+  const ist = S.phase === 'roundEnd' ? instaStage() : 2; // tới trắng: 0 đang chia, 1 tứ quý 2 ra bàn, 2 kết quả
   let tableHtml;
-  if (g.table) {
+  if (g.table && ist > 1) {
     const nm = COMBO_NAMES[g.table.combo.type];
     const n = g.table.combo.cards.length;
     const fin = S.phase === 'roundEnd' && g.settlement && g.settlement.winner === g.table.seat;
@@ -2153,7 +2326,7 @@ function board() {
   const offline = !SIM && !connected;
   const canPass = myTurn && !!g.table && !g.paused && !offline;
   const nLeft = g.hand.length;
-  const meta = sitout ? '' : !playing && g.settlement && g.settlement.winner === me ? `<b style="color:var(--gold)">★ Bạn ${winWord(g.settlement)}</b>` : `Bạn còn <b>${nLeft} lá</b>${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
+  const meta = sitout ? '' : !playing && ist > 1 && g.settlement && g.settlement.winner === me ? `<b style="color:var(--gold)">★ Bạn ${winWord(g.settlement)}</b>` : `Bạn còn <b>${nLeft} lá</b>${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
 
   return `<div class="board ${playing ? '' : 'ended'}" data-p>
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}
@@ -2165,7 +2338,7 @@ function board() {
     ${playing ? `<div class="sugg" data-p>${sugg}</div>` : ''}
     ${sitout && playing ? watchCard() : `<div class="hand" data-k="hand-${dealId(S)}" data-p>${bubbleHtml(me)}${(() => { const sh = shameOf(); return sh && sh.seat === me ? shameHtml(sh, true) : ''; })()}${handHtml}</div>`}
     <div class="hand-meta ${nLeft <= 2 && playing ? 'low' : ''}">${meta}</div>
-    ${S.phase === 'roundEnd' ? resultBar() : sitout ? '' : vote ? voteActions(vote) : `<div class="actions" data-p>
+    ${S.phase === 'roundEnd' ? (ist < 2 ? resultBar().replace('class="resbar', 'class="resbar pre') : resultBar()) : sitout ? '' : vote ? voteActions(vote) : `<div class="actions" data-p>
       <button class="btn" data-act="sort">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
       <button class="btn ${pending === 'pass' ? 'busy' : ''}" data-act="pass" ${canPass && !pending ? '' : 'disabled'}>Bỏ lượt</button>
       <button class="btn primary ${pending === 'play' ? 'busy' : ''}" data-act="play" ${exact && !offline && !pending ? '' : 'disabled'}>${pending === 'play' ? 'Đang gửi' : `Đánh${exact ? ` · ${exact.cards.length} lá` : ''}`}</button>
