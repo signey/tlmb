@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261214a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261216a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -63,6 +63,12 @@
   .back { width: 14px; height: 20px; border-radius: 3px; background: linear-gradient(135deg,#b03a48,#6e1724); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
   .tag { position: absolute; top: -9px; right: -4px; font-size: 11px; padding: 2px 7px; border-radius: 7px; background: rgba(0,0,0,.65); color: var(--muted); box-shadow: var(--sh-1); }
   .tag.warn { background: linear-gradient(135deg,#ff7a7e,#d93b41); color: #fff; }
+  /* ai tự bấm "Không chia": nhãn nhỏ góc trái ô người chơi suốt ván (không làm đổi cỡ ô) */
+  .keepb { position: absolute; top: -9px; left: -4px; z-index: 2; font-size: 10.5px; font-weight: 700; line-height: 1.5; padding: 1px 7px; border-radius: 7px; white-space: nowrap;
+    background: rgba(194,54,62,.92); color: #fff; box-shadow: var(--sh-1); }
+  .keepm { color: #ffb3b3; font-weight: 600; }
+  table.money .clown { font-size: .9em; margin-right: 2px; }
+  table.money td { white-space: nowrap; }
   .ring { height: 3px; border-radius: 2px; background: linear-gradient(90deg,var(--gold2),var(--gold)); margin-top: 7px; transform-origin: 0 50%; will-change: transform; }
 
   .table { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; text-align: center; min-height: 120px;
@@ -809,7 +815,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261214a';
+import * as E from './engine.mjs?v=20261216a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1238,7 +1244,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261214a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261216a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -2238,7 +2244,8 @@ function oppHtml(seat, pos) {
   const tag = !s.online ? '<span class="tag warn">Offline</span>' : passed ? '<span class="tag">Bỏ</span>' : '';
   const n = g.counts[seat];
   const low = S.phase === 'playing' && n <= 3; // sắp hết bài: cả ô đổi màu để cả bàn để ý
-  return `<div class="opp ${pos} ${isTurn ? 'turn turn-in' : ''} ${low ? 'low' : ''}" data-seat="${seat}" data-p>${tag}${bubbleHtml(seat)}
+  const keep = keeperOf() === seat ? '<span class="keepb" title="Chọn không chia lại ván này">Không chia</span>' : '';
+  return `<div class="opp ${pos} ${isTurn ? 'turn turn-in' : ''} ${low ? 'low' : ''}" data-seat="${seat}" data-p>${tag}${keep}${bubbleHtml(seat)}
     <div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}</div>
     ${vote && !vote.result && vote.voters.includes(seat) ? `<div class="vpill ${vt === true ? 'y' : vt === false ? 'n' : 'w'}">${vt === undefined ? 'Chưa chọn<span class="dots"><i></i><i></i><i></i></span>' : vt ? '✓ Chia lại' : '✕ Không'}</div>` : `<div class="cnt"><span class="back"></span>${n} lá</div>`}
     ${isTurn ? '<div class="ring" data-ring></div>' : ''}
@@ -2255,6 +2262,12 @@ function ghostRows() {
   return prev.map((e, k) => `<div class="cards-row ghost ${k ? 'g2' : ''} ${rowCls(e.cards.length)}">${e.cards.map((c) => cardHtml(c)).join('')}</div>`).reverse().join('');
 }
 
+// Ai tự bấm "Không chia" (giữ ván) ở ván đang chơi — cả bàn thấy suốt ván, không chỉ lúc bỏ phiếu.
+function keeperOf() {
+  const g = S && S.game;
+  if (!g || S.phase !== 'playing' || g.vote || !g.voteEnd || g.voteEnd.by == null) return null;
+  return g.voteEnd.by;
+}
 // Bỏ phiếu chia lại sau khi chia bài: { voters:[ghế], votes:{ghế:true|false}, sec, result?:'yes'|'no', by? }
 function curVote() {
   const g = S && S.game;
@@ -2344,7 +2357,7 @@ function board() {
   const offline = !SIM && !connected;
   const canPass = myTurn && !!g.table && !g.paused && !offline;
   const nLeft = g.hand.length;
-  const meta = sitout ? '' : !playing && ist > 1 && g.settlement && g.settlement.winner === me ? `<b style="color:var(--gold)">★ Bạn ${winWord(g.settlement)}</b>` : `Bạn còn <b>${nLeft} lá</b>${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
+  const meta = sitout ? '' : !playing && ist > 1 && g.settlement && g.settlement.winner === me ? `<b style="color:var(--gold)">★ Bạn ${winWord(g.settlement)}</b>` : `Bạn còn <b>${nLeft} lá</b>${keeperOf() === me ? ' · <span class="keepm">bạn chọn không chia</span>' : ''}${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
 
   return `<div class="board ${playing ? '' : 'ended'}" data-p>
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}
@@ -2447,7 +2460,7 @@ function pauseOverlay() {
 }
 
 // Tiền từng người trong ván: tiền bài + tiền chặt → tổng. Mỗi dòng bấm để xem chi tiết.
-function settlementList(st, chops, active, key) {
+function settlementList(st, chops, active, key, clown = null) {
   const seats = [0, 1, 2, 3].filter((i) => !active || active[i]);
   const rows = new Map(seats.map((i) => [i, { items: [], tags: [], net: 0, hand: null }]));
   const add = (seat, text, amount, tag) => {
@@ -2479,7 +2492,7 @@ function settlementList(st, chops, active, key) {
     const hand = r.hand && r.hand.length ? `<div class="left">Còn: ${r.hand.map(cardText).join(' ')}</div>` : '';
     return `<div class="pl ${open ? 'open' : ''}">
       <button class="pl-sum" ${empty ? 'disabled style="opacity:1"' : `data-act="toggleRow" data-k="${k}" data-open="${open ? 1 : 0}"`}>
-        <span class="who2"><span class="nm">${i === st.winner ? '★ ' : ''}${esc(seatName(i))}${i === S.me ? ' <span class="muted" style="font-weight:500">(bạn)</span>' : ''}</span>
+        <span class="who2"><span class="nm">${i === st.winner ? '★ ' : ''}${i === clown ? '🤡 ' : ''}${esc(seatName(i))}${i === S.me ? ' <span class="muted" style="font-weight:500">(bạn)</span>' : ''}</span>
         <span class="st">${r.tags.join(' · ') || 'Không phát sinh'}</span></span>
         <span class="net ${tone(r.net)}">${money(r.net)}</span><span class="chev" ${empty ? 'style="visibility:hidden"' : ''}>${icon('chev')}</span>
       </button>
@@ -2517,7 +2530,7 @@ function settlement() {
   const rb = readyBlock();
   return `<div class="ov top" data-k="ov-result" data-act="closeModal" data-p><div class="panel" data-stop data-p>
     <div class="phead sticky"><div><h2>Kết thúc ván ${S.gameNo}</h2><p class="subt">${resultLine(st)}</p></div><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
-    ${settlementList(st, g.chops, g.active, `s${S.gameNo}`)}
+    ${settlementList(st, g.chops, g.active, `s${S.gameNo}`, (shameOf() || {}).seat ?? null)}
     <h3>Ván sau</h3>
     ${S.gamesUntilReseat === 0 ? `<div style="text-align:center"><span class="note-chip">↻ Ván sau bốc lại chỗ ngồi</span></div>` : ''}
     ${rb.chips}
@@ -2564,10 +2577,13 @@ function reviewModal() {
   }).join('');
   return `<div class="ov top" data-k="ov-review" data-act="closeModal" data-p><div class="panel" data-stop data-p>
     <div class="phead sticky"><h2>Bài đã đánh</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
+    ${g && g.voteEnd && g.voteEnd.by != null ? `<p class="cap" style="text-align:left;margin:0 0 8px">${esc(seatName(g.voteEnd.by))} chọn <b>không chia lại</b> ván này</p>` : ''}
     ${list || '<p>Chưa có nước nào.</p>'}
   </div></div>`;
 }
 
+// Ván trong bảng tiền: ai tự bấm "Không chia" (giữ ván) mà vẫn thua → mặt chú hề. Chỉ có ở các ván chơi từ bản này trở đi.
+const clownOf = (h) => (h && h.voteBy != null && h.winner != null && h.voteBy !== h.winner ? h.voteBy : null);
 function ledgerModal() {
   const H = S.history || [];
   const totals = S.slots.map((s, i) => {
@@ -2580,15 +2596,16 @@ function ledgerModal() {
     const ev = (S.log || []).filter((e) => e.g === last.no);
     const lk = `log${last.no}`, lopen = !!openRows.get(lk);
     latest = `<h3>Ván ${last.no} · gần nhất</h3>${last.settlement ? `<p class="subt" style="margin:0">${resultLine(last.settlement)}</p>` : ''}
-      ${last.settlement ? settlementList(last.settlement, last.chops, last.active, `L${last.no}`) : ''}
+      ${last.settlement ? settlementList(last.settlement, last.chops, last.active, `L${last.no}`, clownOf(last)) : ''}
+      ${clownOf(last) != null ? `<p class="cap" style="text-align:left;margin:6px 0 0">🤡 ${esc(seatName(last.voteBy))} chọn không chia lại mà vẫn thua</p>` : ''}
       <button class="disc ${lopen ? 'open' : ''}" data-act="toggleRow" data-k="${lk}" data-open="${lopen ? 1 : 0}"><span>Nhật ký ván ${last.no} · ${ev.length} nước</span><span class="chev">${icon('chev')}</span></button>
       ${lopen ? `<div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>` : ''}`;
   }
   const older = H.slice(0, -1).reverse();
   const cell = (v) => `<span class="${tone(v)}">${money(v)}</span>`;
-  const olderHtml = older.length ? `<h3>Các ván trước</h3>
+  const olderHtml = older.length ? `<h3>Các ván trước</h3>${older.some((h) => clownOf(h) != null) ? '<p class="cap" style="text-align:left;margin:-4px 0 8px">🤡 = tự bấm “Không chia” mà vẫn thua</p>' : ''}
     <table class="money"><tr><th>Ván</th>${S.slots.map((s) => `<th>${esc(s.name)}</th>`).join('')}</tr>
-    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? '<td class="mini">nghỉ</td>' : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
+    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? '<td class="mini">nghỉ</td>' : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${clownOf(h) === i ? '<span class="clown" title="Không chia lại mà vẫn thua">🤡</span>' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
     </table>` : '';
   const live = S.phase === 'playing' ? `<p class="cap" style="text-align:left">Ván ${S.gameNo} đang chơi: tiền chặt đã cộng, tiền bài cộng khi hết ván.</p>` : '';
   return `<div class="ov top" data-k="ov-ledger" data-act="closeModal" data-p><div class="panel" data-stop data-p>

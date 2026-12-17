@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261214a';
+export const APP_V = '20261216a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -351,7 +351,7 @@ export class RoomStateMachine {
     this.slots = Array.from({ length: SEATS }, (_, i) => ({ name: PLAYERS[i], token: null, online: false }));
     this.ledger = [0, 0, 0, 0];
     this.ready = [false, false, false, false]; // đồng thuận bắt đầu ván mới
-    this.history = []; // [{ no, winner, delta:[x4], opener }] — tiền từng ván
+    this.history = []; // [{ no, winner, delta:[x4], opener, voteBy }] — tiền từng ván; voteBy = ai bấm "Không chia" (giữ ván)
     this.gameNo = 0;
     this.prevWinner = null;
     this.seatOrder = null; // thứ tự ngồi quanh bàn (theo chiều lượt đánh), vd [0,2,3,1]; null = chưa bốc
@@ -895,7 +895,7 @@ export class RoomStateMachine {
     const base = g.ledgerAtStart || this.ledger;
     // chỉ ván gần nhất giữ chi tiết (settlement, chặt); ván cũ chỉ còn tiền mỗi người
     this.history.forEach((h) => { delete h.settlement; delete h.chops; });
-    this.history.push({ no: this.gameNo, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops });
+    this.history.push({ no: this.gameNo, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops, voteBy: g.voteEnd ? g.voteEnd.by : null });
     if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
     this.ready = [false, false, false, false];
     this.phase = 'roundEnd';
