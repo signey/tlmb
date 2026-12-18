@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261216a';
+export const APP_V = '20261218a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -927,19 +927,21 @@ export class RoomStateMachine {
   lobbyPlayers() {
     return [0, 1, 2, 3].filter((i) => this.slots[i].token && this.slots[i].online && this.lobbyAsk.choice[i] === true);
   }
-  // Tính lại đếm ngược: dưới 2 người chơi → thôi đếm; đủ 2 → đếm 10 giây (đang đếm thì giữ nguyên);
-  // mọi người online đều đã chọn → chia luôn (có rng) hoặc hẹn chia ngay ở lần tick kế tiếp.
+  // Tính lại đếm ngược: dưới 2 người chơi → thôi đếm; đủ 2 → đếm 10 giây (đang đếm thì giữ nguyên), kể cả khi
+  // những người đang trong phòng đều đã chọn — để người thứ 3, 4 còn đang mở link kịp vào ghế.
+  // Chỉ chia luôn khi đủ cả 4 ghế đều có người, đang online và đã chọn (không còn ai vào thêm được).
   lobbyUpdate(now, rng) {
     if (this.phase !== 'lobby') return null;
     const a = this.lobbyAsk;
-    const online = [0, 1, 2, 3].filter((i) => this.slots[i].token && this.slots[i].online);
     if (this.lobbyPlayers().length < 2) { a.until = null; return null; }
-    if (online.every((i) => a.choice[i] != null)) {
+    const ms = lobbyMs();
+    const full = [0, 1, 2, 3].every((i) => this.slots[i].token && this.slots[i].online && a.choice[i] != null);
+    const online = [0, 1, 2, 3].filter((i) => this.slots[i].token && this.slots[i].online);
+    if (full || (ms <= 0 && online.every((i) => a.choice[i] != null))) { // ms = 0: bộ test cũ, không đếm
       if (rng) return this.lobbyResolve(now, rng);
       a.until = Math.min(a.until != null ? a.until : now, now);
       return null;
     }
-    const ms = lobbyMs();
     if (ms > 0 && a.until == null) a.until = now + ms;
     return null;
   }
