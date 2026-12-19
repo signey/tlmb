@@ -388,10 +388,17 @@
     background: #1d3a2c; color: var(--gold); font: inherit; font-size: var(--fs-sm); font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.45); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .newmsg[hidden] { display: none; }
   /* đang gõ (bàn phím mở): ẩn câu nói nhanh, khung vừa phần màn hình còn lại để dòng lượt luôn thấy */
-  #chatLayer .ov.sheet { padding-bottom: var(--kbh, 0px); }
+  #chatLayer .ov.sheet { padding-bottom: var(--kbh, 0px); transition: padding-bottom .28s cubic-bezier(.2,.8,.2,1); }
+  /* chuyển qua lại giữa lúc gõ và lúc không gõ: co/giãn mượt, không nhảy */
+  .chat-panel { transition: height .28s var(--ease-out, cubic-bezier(.2,.8,.2,1)); }
+  .chat-panel .grab { transition: height .24s ease, margin .24s ease, opacity .18s ease; }
+  .chat-panel .ph-row { max-height: 120px; transition: max-height .26s cubic-bezier(.2,.8,.2,1), padding-bottom .26s cubic-bezier(.2,.8,.2,1), opacity .18s ease, border-color .2s ease; }
+  .chat-panel .chat-status { transition: min-height .26s ease, margin .26s ease, background-color .2s ease, border-color .2s ease; }
   .chat-panel.kb { height: min(calc(var(--vvh, 100dvh) - 10px), 640px); }
-  .chat-panel.kb .grab, .chat-panel.kb .ph-row { display: none; }
+  .chat-panel.kb .grab { height: 0; margin-top: 0; margin-bottom: 0; opacity: 0; }
+  .chat-panel.kb .ph-row { max-height: 0; padding-bottom: 0; opacity: 0; border-bottom-color: transparent; pointer-events: none; }
   .chat-panel.kb .chat-status { min-height: 40px; margin: -6px 0 6px; }
+  @media (prefers-reduced-motion: reduce) { .chat-panel, .chat-panel .grab, .chat-panel .ph-row, .chat-panel .chat-status { transition: none; } }
   .msg .tx.emo { background: none; border: 0; font-size: 34px; padding: 0 4px; }
   .msg .tm { font-size: var(--fs-2xs); color: var(--muted); margin: 3px 10px 0; }
   .msg.me .tm { text-align: right; }
@@ -2132,6 +2139,9 @@ function openChat() {
   updateChatMsgs(true);
   requestAnimationFrame(() => { updateChatMsgs(true); phMore(); }); // sau khi sheet có kích thước thật
   const box = chatLayer.querySelector('.msgs');
+  let stick = true; // đang ở cuối danh sách thì bám cuối cả lúc khung co giãn
+  box.addEventListener('scroll', () => { stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60; }, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(() => { if (stick) box.scrollTop = box.scrollHeight; }).observe(box);
   box.addEventListener('scroll', () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 60 && chatSeen < chat.length) { chatSeen = chat.length; newMsgBtn(); } }, { passive: true });
   chatLayer.querySelector('.ph-row').addEventListener('scroll', phMore, { passive: true });
   render();
