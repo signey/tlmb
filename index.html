@@ -624,13 +624,14 @@
   .table .must { display: var(--mustd, inline-block); }
   /* ===== Điện thoại nằm ngang: nhắc xoay dọc ===== */
   .rotate { display: none; }
+  /* Xoay ngang thì che bàn — trừ lúc đang gõ chữ (html.typing): bàn phím mở làm khung trang thấp hơn rộng dù điện thoại vẫn dọc */
   @media (orientation: landscape) and (max-height: 500px) {
-    .rotate { display: flex; position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px;
+    html:not(.typing) .rotate { display: flex; position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px;
       background: radial-gradient(80% 80% at 50% 40%, #12402c, #06150f); color: var(--ink); }
-    .rotate svg { width: 64px; height: 64px; stroke: var(--gold); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; animation: rot 2.4s ease-in-out infinite; }
-    .rotate b { font-size: var(--fs-lg); } .rotate span { color: var(--muted); font-size: var(--fs-md); }
-    @keyframes rot { 0%, 30% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
   }
+  .rotate svg { width: 64px; height: 64px; stroke: var(--gold); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; animation: rot 2.4s ease-in-out infinite; }
+  .rotate b { font-size: var(--fs-lg); } .rotate span { color: var(--muted); font-size: var(--fs-md); }
+  @keyframes rot { 0%, 30% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
   /* ===== Đối thủ sắp hết bài ===== */
   .opp.low { border-color: rgba(255,110,110,.65); box-shadow: 0 0 0 3px rgba(255,90,90,.16), var(--sh-1); }
   .opp.low .cnt { color: #fff; background: linear-gradient(135deg,#ff7a7e,#d93b41); padding: 2px 8px 2px 5px; border-radius: 999px; font-weight: 800; }
@@ -2891,6 +2892,9 @@ function kbSync() {
   if (box) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; }); // bàn phím bật lên/co khung: giữ tin mới nhất trong tầm mắt
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', kbSync); visualViewport.addEventListener('scroll', kbSync); }
+// đang gõ chữ ở bất kỳ ô nào → không che màn "Xoay dọc"
+document.addEventListener('focusin', (e) => { if (e.target.matches('input, textarea')) document.documentElement.classList.add('typing'); });
+document.addEventListener('focusout', (e) => { if (e.target.matches('input, textarea')) setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('input, textarea')) document.documentElement.classList.remove('typing'); }, 150); });
 chatLayer.addEventListener('focusin', (e) => {
   if (!e.target.matches('.chat-input input')) return;
   kbSync();
