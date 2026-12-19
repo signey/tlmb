@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261218a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261219a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -837,6 +837,26 @@
   .shame.big { font-size: var(--fs-xl); padding: 4px 14px; border-width: 3px; top: 46%; }
   @keyframes stampIn { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-9deg) scale(2.4); } 100% { opacity: 1; transform: translate(-50%, -50%) rotate(-9deg) scale(1); } }
   @media (prefers-reduced-motion: reduce) { .shame { animation: none; } }
+  /* ===== Bỏ lỡ tới trắng: ghế nghỉ có tứ quý 2 — lộ lúc hết ván ===== */
+  .shame.miss { border-color: #7cc8ff; color: #9fd8ff; background: rgba(4, 18, 34, .82); }
+  .opp.sitout.missed { opacity: 1; border-color: rgba(124,200,255,.55); box-shadow: 0 0 0 3px rgba(124,200,255,.14), var(--sh-1); }
+  .opp.sitout.missed .rv-tag, .opp.sitout.missed .miss-amt { color: #9fd8ff; }
+  .opp.missed .shame { top: auto; bottom: -16px; } /* treo dưới ô, chừa 4 lá 2 */
+  .opp.left.missed .shame, .opp.right.missed .shame { top: auto; bottom: -36px; width: 108%; }
+  .miss-me .shame { position: relative; left: auto; top: auto; transform: rotate(-6deg); animation: stampIn2 .5s cubic-bezier(.2,1.5,.4,1) .35s both; }
+  @keyframes stampIn2 { 0% { opacity: 0; transform: rotate(-6deg) scale(2.4); } 100% { opacity: 1; transform: rotate(-6deg) scale(1); } }
+  .miss-me { display: flex; flex-direction: column; align-items: center; gap: 8px; position: relative; padding-top: 6px; }
+  .miss-me .t { font-size: var(--fs-sm); color: #9fd8ff; font-weight: 700; }
+  .r1b.miss { color: #9fd8ff; }
+  .missbox { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(124,200,255,.08); border: 1px solid rgba(124,200,255,.35); }
+  .missbox .mini-cards { flex: none; }
+  .missbox p { margin: 0; font-size: var(--fs-sm); line-height: 1.4; }
+  .missbox b { color: #9fd8ff; }
+  .misslist { margin: 4px 0 14px; display: flex; flex-direction: column; gap: 8px; }
+  .misslist .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.22); border: 1px solid var(--line); font-size: var(--fs-md); }
+  .misslist .row b { color: #9fd8ff; }
+  .cry { font-size: 56px; line-height: 1; text-align: center; margin: 4px 0 8px; animation: cryIn .6s cubic-bezier(.2,1.5,.4,1) both; }
+  @keyframes cryIn { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 </style>
 </head>
 <body>
@@ -846,7 +866,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261218a';
+import * as E from './engine.mjs?v=20261219a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1277,7 +1297,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261218a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261219a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1498,6 +1518,20 @@ function SimTransport(onState, onError, onConn, onChat) {
       return deal(now, () => vals[p++], opts);
     };
   }
+  // ?sim&lo: bản xem thử — ghế nghỉ đầu tiên luôn được chia tứ quý 2 (xem màn "bỏ lỡ tới trắng")
+  if (params.has('lo')) {
+    const deal = sm.deal.bind(sm);
+    sm.deal = (now, _rng, opts) => {
+      const w = [0, 1, 2, 3].find((i) => !opts.active[i]);
+      if (w == null) return deal(now, _rng, opts);
+      const twos = E.makeDeck().filter(E.isTwo), rest = E.shuffle(E.makeDeck().filter((c) => !E.isTwo(c)), Math.random);
+      const want = []; for (let i = 0; i < 4; i++) for (let k = 0; k < 13; k++) want.push(i === w && k < 4 ? twos[k] : rest.pop());
+      const d = E.makeDeck(), vals = [];
+      for (let i = 51; i > 0; i--) { const j = d.indexOf(want[i]); vals.push((j + 0.5) / (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+      let p = 0;
+      return deal(now, () => vals[p++], opts);
+    };
+  }
   const emit = () => onState(sm.viewFor(sim.seat, Date.now()));
   sim.emit = emit;
   const run = (seat, msg) => {
@@ -1509,6 +1543,7 @@ function SimTransport(onState, onError, onConn, onChat) {
       case 'pass': return sm.pass(seat, now);
       case 'vote': return sm.vote(seat, msg.yes === true, now, rng);
       case 'next': return sm.chooseNext(seat, msg.play === true, now, rng);
+      case 'ackMiss': return sm.ackMiss(seat);
       default: return { ok: true };
     }
   };
@@ -1957,6 +1992,7 @@ function renderInner() {
   if (modal === 'peek' && S.phase === 'roundEnd') html += peekModal();
 
   if (seatAnn && S.game && S.gameNo === seatAnn.gameNo && S.me >= 0) html += seatAnnHtml();
+  else if (missNotice()) html += missNoticeHtml();
   if (updateTo !== null) html += updateHtml();
   if (toast) html += `<div class="toast ${toast.err ? 'err' : ''}" data-k="toast">${esc(toast.text)}</div>`;
   patch(app, html);
@@ -2274,6 +2310,10 @@ function oppHtml(seat, pos) {
   const g = S.game;
   const s = S.slots[seat];
   if (g.active && !g.active[seat]) {
+    const ms = missedOf();
+    if (ms && ms.seat === seat) return `<div class="opp ${pos} sitout missed reveal" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="shame miss">😱 Bỏ lỡ tới trắng</div>
+      <div class="rv-hd"><div class="nm">${esc(s.name)}</div><div class="rv-net miss-amt">${moneyAbs(ms.gain)}</div><div class="rv-tag">nghỉ · bỏ lỡ</div></div>
+      <div class="rv-cards">${ms.twos.map((c, k) => cardHtml(c, 'two').replace('class="card', `style="animation-delay:${k * 90}ms" class="card`)).join('')}</div></div>`;
     return `<div class="opp ${pos} sitout ${s.watch && s.online ? 'watching' : ''}" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="nm">${esc(s.name)}</div><div class="cnt" data-p="a">${s.watch && s.online ? '👁 Đang xem' : 'Nghỉ ván này'}</div></div>`;
   }
   if (S.phase === 'roundEnd' && g.hands && instaStage() < 2) { // tới trắng, đang diễn chia bài: ô như đầu ván
@@ -2421,7 +2461,7 @@ function board() {
     </div>
     <div class="status ${statusCls}" data-p>${status}</div>
     ${playing ? `<div class="sugg" data-p>${sugg}</div>` : ''}
-    ${sitout && playing ? watchCard() : `<div class="hand" data-k="hand-${dealId(S)}" data-p>${bubbleHtml(me)}${(() => { const sh = shameOf(); return sh && sh.seat === me ? shameHtml(sh, true) : ''; })()}${handHtml}</div>`}
+    ${sitout && playing ? watchCard() : `<div class="hand" data-k="hand-${dealId(S)}" data-p>${bubbleHtml(me)}${(() => { const sh = shameOf(); return sh && sh.seat === me ? shameHtml(sh, true) : ''; })()}${(() => { const ms = missedOf(); return ms && ms.seat === me ? `<div class="miss-me"><div class="cards-row">${ms.twos.map((c) => cardHtml(c, 'two')).join('')}</div><div class="shame miss big">😱 Bạn bỏ lỡ ${moneyAbs(ms.gain)}</div><div class="t">Ghế bạn có tứ quý 2 · vào chơi là tới trắng</div></div>` : ''; })()}${handHtml}</div>`}
     <div class="hand-meta ${nLeft <= 2 && playing ? 'low' : ''}" data-p="a">${meta}</div>
     ${S.phase === 'roundEnd' ? (ist < 2 ? resultBar().replace('class="resbar', 'class="resbar pre') : resultBar()) : sitout ? '' : vote ? voteActions(vote) : `<div class="actions" data-p>
       <button class="btn" data-act="sort" data-p="a">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
@@ -2468,6 +2508,12 @@ function shameOf() {
   if (S.phase !== 'roundEnd' || !g || !g.voteEnd || g.voteEnd.by == null || st.winner == null || g.voteEnd.by === st.winner) return null;
   return { seat: g.voteEnd.by, text: 'Này thì không chia lại' };
 }
+// Ghế nghỉ có tứ quý 2 (chỉ có lúc hết ván): { seat, gain, twos }
+function missedOf() {
+  const g = S && S.game;
+  return S.phase === 'roundEnd' && g && g.missed && instaStage() >= 2 ? g.missed : null;
+}
+const missLine = () => { const ms = missedOf(); return ms ? `<div class="r1b miss">😱 Ghế <b>${esc(seatName(ms.seat))}</b> có tứ quý 2 · ${ms.seat === S.me ? 'bạn' : esc(seatName(ms.seat))} bỏ lỡ <b>${moneyAbs(ms.gain)}</b></div>` : ''; };
 const shameHtml = (sh, big = false) => `<div class="shame ${big ? 'big' : ''}" aria-label="${sh.text}">🤡 ${sh.text}</div>`;
 
 function resultBar() {
@@ -2494,7 +2540,7 @@ function resultBar() {
     return `<div class="resbar nx" data-p>
     <div class="nx-bar"><div data-bar></div></div>
     <div class="r1"><span class="t">Ván ${S.gameNo} · ${head}</span><span class="mynet ${tone(myNet)}">${money(myNet)}</span><button class="lnk2" data-act="result">Chi tiết</button></div>
-    ${whyLine(st, g.chops)}
+    ${whyLine(st, g.chops)}${missLine()}
     <div class="nx-chips" data-p>${nchips}</div>
     ${S.gamesUntilReseat === 0 ? '<div class="note2">↻ Ván sau bốc lại chỗ ngồi</div>' : ''}
     <div class="r3">${chatBtn()}${act}</div>
@@ -2502,7 +2548,7 @@ function resultBar() {
   }
   return `<div class="resbar" data-p>
     <div class="r1"><span class="t">Ván ${S.gameNo} · ${head}</span><span class="mynet ${tone(myNet)}">${money(myNet)}</span><button class="lnk2" data-act="result">Chi tiết</button></div>
-    ${whyLine(st, g.chops)}
+    ${whyLine(st, g.chops)}${missLine()}
     <div class="r2">${chips}</div>
     ${S.gamesUntilReseat === 0 ? '<div class="note2">↻ Ván sau bốc lại chỗ ngồi</div>' : ''}
     <div class="r3">${chatBtn()}${rb.iWatch ? '' : `<button class="btn ibtn-lg" data-act="watchOn" aria-label="Chỉ xem ván sau">${icon('eye')}</button>`}${rb.btn.replace('style="flex:2"', 'style="flex:1"')}</div>
@@ -2578,12 +2624,34 @@ function peekModal() {
   </div></div>`;
 }
 
+const missBox = (ms) => (ms ? `<div class="missbox"><div class="mini-cards">${(ms.twos || []).map((c) => cardHtml(c)).join('')}</div>
+  <p>😱 Ghế <b>${esc(seatName(ms.seat))}</b> nghỉ ván này nhưng có <b>tứ quý 2</b>: ${ms.seat === S.me ? 'bạn' : esc(seatName(ms.seat))} mà chơi thì đã tới trắng, ăn <b>${moneyAbs(ms.gain)}</b>.</p></div>` : '');
+// Người nghỉ đúng ván ghế mình có tứ quý 2 (lúc đó không có mặt): báo một lần khi vào lại, bấm "Đành vậy" là thôi.
+let missAcked = -1; // đã bấm ở máy này (chờ máy chủ xoá) → không hiện lại
+function missNotice() {
+  const q = S && S.me >= 0 && S.missQ ? S.missQ[S.me] || [] : [];
+  if (!q.length || missAcked >= q[q.length - 1].no || modal) return null;
+  if (S.phase === 'playing' && S.game && S.game.active && S.game.active[S.me]) return null; // đang đánh thì để sau
+  return q;
+}
+function missNoticeHtml() {
+  const q = missNotice(), tot = q.reduce((a, x) => a + x.gain, 0);
+  return `<div class="ov top" data-k="ov-miss" data-p><div class="panel" data-stop style="text-align:center">
+    <div class="cry">😭</div>
+    <h2>Lúc bạn nghỉ…</h2>
+    <p class="subt">${q.length > 1 ? `${q.length} lần ghế` : 'Ghế'} của bạn được chia <b>tứ quý 2</b>. Vào chơi là tới trắng.</p>
+    <div class="misslist">${q.map((x) => `<div class="row"><span>Ván ${x.no}</span><b>bỏ lỡ ${moneyAbs(x.gain)}</b></div>`).join('')}</div>
+    ${q.length > 1 ? `<p class="cap">Tổng cộng bỏ lỡ <b style="color:#9fd8ff">${moneyAbs(tot)}</b></p>` : ''}
+    <div class="foot"><button class="btn primary" data-act="ackMiss" style="flex:1">Đành vậy</button></div>
+  </div></div>`;
+}
 function settlement() {
   const g = S.game, st = g.settlement;
   if (!st) return '';
   const rb = readyBlock();
   return `<div class="ov top" data-k="ov-result" data-act="closeModal" data-p><div class="panel" data-stop data-p>
     <div class="phead sticky"><div><h2>Kết thúc ván ${S.gameNo}</h2><p class="subt">${resultLine(st)}</p></div><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
+    ${missBox(g.missed)}
     ${settlementList(st, g.chops, g.active, `s${S.gameNo}`, (shameOf() || {}).seat ?? null)}
     ${S.nextAsk ? '' : `<h3>Ván sau</h3>
     ${S.gamesUntilReseat === 0 ? `<div style="text-align:center"><span class="note-chip">↻ Ván sau bốc lại chỗ ngồi</span></div>` : ''}
@@ -2652,14 +2720,16 @@ function ledgerModal() {
     latest = `<h3>Ván ${last.no} · gần nhất</h3>${last.settlement ? `<p class="subt" style="margin:0">${resultLine(last.settlement)}</p>` : ''}
       ${last.settlement ? settlementList(last.settlement, last.chops, last.active, `L${last.no}`, clownOf(last)) : ''}
       ${clownOf(last) != null ? `<p class="cap" style="text-align:left;margin:6px 0 0">🤡 ${esc(seatName(last.voteBy))} chọn không chia lại mà vẫn thua</p>` : ''}
+      ${last.miss ? `<p class="cap" style="text-align:left;margin:6px 0 0">😭 ${esc(seatName(last.miss[0]))} nghỉ đúng ván ghế mình có tứ quý 2 · bỏ lỡ ${moneyAbs(last.miss[1])}</p>` : ''}
       <button class="disc ${lopen ? 'open' : ''}" data-act="toggleRow" data-k="${lk}" data-open="${lopen ? 1 : 0}"><span>Nhật ký ván ${last.no} · ${ev.length} nước</span><span class="chev">${icon('chev')}</span></button>
       ${lopen ? `<div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>` : ''}`;
   }
   const older = H.slice(0, -1).reverse();
   const cell = (v) => `<span class="${tone(v)}">${money(v)}</span>`;
-  const olderHtml = older.length ? `<h3>Các ván trước</h3>${older.some((h) => clownOf(h) != null) ? '<p class="cap" style="text-align:left;margin:-4px 0 8px">🤡 = tự bấm “Không chia” mà vẫn thua</p>' : ''}
+  const legend = [older.some((h) => clownOf(h) != null) ? '🤡 = tự bấm “Không chia” mà vẫn thua' : '', older.some((h) => h.miss) ? '😭 = nghỉ đúng ván ghế mình có tứ quý 2' : ''].filter(Boolean).join('<br>');
+  const olderHtml = older.length ? `<h3>Các ván trước</h3>${legend ? `<p class="cap" style="text-align:left;margin:-4px 0 8px">${legend}</p>` : ''}
     <table class="money"><tr><th>Ván</th>${S.slots.map((s) => `<th>${esc(s.name)}</th>`).join('')}</tr>
-    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? '<td class="mini">nghỉ</td>' : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${clownOf(h) === i ? '<span class="clown" title="Không chia lại mà vẫn thua">🤡</span>' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
+    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? `<td class="mini">${h.miss && h.miss[0] === i ? `<span class="clown" title="Bỏ lỡ tới trắng ${moneyAbs(h.miss[1])}">😭</span>` : ''}nghỉ</td>` : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${clownOf(h) === i ? '<span class="clown" title="Không chia lại mà vẫn thua">🤡</span>' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
     </table>` : '';
   const live = S.phase === 'playing' ? `<p class="cap" style="text-align:left">Ván ${S.gameNo} đang chơi: tiền chặt đã cộng, tiền bài cộng khi hết ván.</p>` : '';
   return `<div class="ov top" data-k="ov-ledger" data-act="closeModal" data-p><div class="panel" data-stop data-p>
@@ -2805,6 +2875,7 @@ document.addEventListener('click', (e) => {
     case 'chat': openChat(); break;
     case 'closeChat': closeChat(); break;
     case 'react': closeChat(); sendChat(el.dataset.t); break;
+    case 'ackMiss': { const q = (S.missQ && S.missQ[S.me]) || []; missAcked = q.length ? q[q.length - 1].no : missAcked; T.send({ type: 'ackMiss' }); render(); break; }
     case 'chatBottom': { const box = chatLayer.querySelector('.msgs'); if (box) box.scrollTo({ top: box.scrollHeight, behavior: reduceMotion() ? 'auto' : 'smooth' }); chatSeen = chat.length; newMsgBtn(); break; }
     case 'rules': modal = 'rules'; render(); break;
     case 'share': shareRoom(); break;

@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261218a';
+export const APP_V = '20261219a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -351,7 +351,8 @@ export class RoomStateMachine {
     this.slots = Array.from({ length: SEATS }, (_, i) => ({ name: PLAYERS[i], token: null, online: false }));
     this.ledger = [0, 0, 0, 0];
     this.ready = [false, false, false, false]; // đồng thuận bắt đầu ván mới
-    this.history = []; // [{ no, winner, delta:[x4], opener, voteBy }] — tiền từng ván; voteBy = ai bấm "Không chia" (giữ ván)
+    this.history = []; // [{ no, winner, delta:[x4], opener, voteBy, miss }] — tiền từng ván; voteBy = ai bấm "Không chia" (giữ ván); miss = [ghế, tiền] ghế nghỉ có tứ quý 2
+    this.missQ = [[], [], [], []]; // người nghỉ đúng ván ghế mình có tứ quý 2 mà lúc hết ván không có mặt: [{ no, gain }] — báo khi họ vào lại
     this.gameNo = 0;
     this.prevWinner = null;
     this.seatOrder = null; // thứ tự ngồi quanh bàn (theo chiều lượt đánh), vd [0,2,3,1]; null = chưa bốc
@@ -375,6 +376,7 @@ export class RoomStateMachine {
     this.slots.forEach((s, i) => (s.name = PLAYERS[i]));
     if (!Array.isArray(this.ready) || this.ready.length !== SEATS) this.ready = [false, false, false, false];
     if (!Array.isArray(this.history)) this.history = [];
+    if (!Array.isArray(this.missQ) || this.missQ.length !== SEATS) this.missQ = [[], [], [], []];
     const la = this.lobbyAsk;
     if (!la || typeof la !== 'object' || !la.choice || typeof la.choice !== 'object') {
       // phòng do bản cũ ghi: chuyển "Sẵn sàng" → Chơi, "chỉ xem" → Không chơi
@@ -493,6 +495,7 @@ export class RoomStateMachine {
         return o;
       }),
       left: g.hands, // bài còn trên tay lúc hết ván
+      miss: g.missed ? [g.missed.seat, g.missed.gain] : null, // ghế nghỉ có tứ quý 2
       result: { winner: st.winner != null ? st.winner : null, instant: g.instant || null, gain: st.gain || 0, lines: st.lines || [], chops: g.chops || [], delta: h && h.no === this.gameNo ? h.delta : null },
       partial,
     };
@@ -637,6 +640,14 @@ export class RoomStateMachine {
     // Luôn chia 4 phần × 13 lá; phần của ghế vắng bị bỏ, không ai thấy.
     const deck = shuffle(makeDeck(), rng);
     const hands = Array.from({ length: SEATS }, (_, i) => (active[i] ? sortCards(deck.slice(i * 13, i * 13 + 13)) : []));
+    // Bỏ lỡ tới trắng: phần bài của ghế nghỉ có đủ tứ quý 2 → người đó mà chơi thì đã thắng ngay. Chỉ công bố lúc hết ván.
+    let missed = null;
+    for (let i = 0; i < SEATS && !missed; i++) {
+      const dead = deck.slice(i * 13, i * 13 + 13);
+      if (active[i] || dead.filter(isTwo).length !== 4) continue;
+      const act2 = active.map((a, k) => a || k === i), hs = hands.map((h, k) => (k === i ? sortCards(dead) : h));
+      missed = { seat: i, gain: ScoringEngine.settleInstant(hs, i, act2).gain, twos: dead.filter(isTwo).sort((a, b) => a - b) };
+    }
     // Người về Nhất ván trước đi trước nếu có mặt; nếu không: người giữ lá nhỏ nhất
     // (3♠ → 3♣ → 3♦ → 3♥ → 4♠ …) và nước đầu phải có lá đó.
     const winnerHere = this.prevWinner != null && active[this.prevWinner];
@@ -673,6 +684,7 @@ export class RoomStateMachine {
       firstGame,
       reseated,
       redeals, // đã chia lại mấy lần trong ván này
+      missed, // { seat, gain, twos } — ghế nghỉ có tứ quý 2 (bí mật tới lúc hết ván)
       dealtAt: now,
       vote: null, // { until, voters, votes: { ghế: true|false } } — đang chọn có chia lại không
       voteEnd: null, // { by, at } — vừa chọn xong, không chia lại (by = người chọn không; null = hết giờ)
@@ -895,7 +907,15 @@ export class RoomStateMachine {
     const base = g.ledgerAtStart || this.ledger;
     // chỉ ván gần nhất giữ chi tiết (settlement, chặt); ván cũ chỉ còn tiền mỗi người
     this.history.forEach((h) => { delete h.settlement; delete h.chops; });
-    this.history.push({ no: this.gameNo, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops, voteBy: g.voteEnd ? g.voteEnd.by : null });
+    const ms = g.missed || null;
+    this.history.push({ no: this.gameNo, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops, voteBy: g.voteEnd ? g.voteEnd.by : null, miss: ms ? [ms.seat, ms.gain] : null });
+    if (ms) {
+      this.bump({ kind: 'miss', seat: ms.seat, text: `😱 Ghế ${this.name(ms.seat)} có tứ quý 2: ${this.name(ms.seat)} mà chơi thì đã tới trắng, ăn ${formatMoney(ms.gain)}` });
+      if (!this.slots[ms.seat].online) { // không có mặt lúc hết ván → báo khi vào lại (có mặt thì đã thấy tận mắt)
+        this.missQ[ms.seat].push({ no: this.gameNo, gain: ms.gain });
+        if (this.missQ[ms.seat].length > 10) this.missQ[ms.seat].splice(0, this.missQ[ms.seat].length - 10);
+      }
+    }
     if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX);
     this.ready = [false, false, false, false];
     this.phase = 'roundEnd';
@@ -927,6 +947,15 @@ export class RoomStateMachine {
   lobbyPlayers() {
     return [0, 1, 2, 3].filter((i) => this.slots[i].token && this.slots[i].online && this.lobbyAsk.choice[i] === true);
   }
+  // Người bỏ lỡ tới trắng đã xem thông báo → xoá
+  ackMiss(seat) {
+    if (!(seat >= 0 && seat < SEATS)) return { ok: false, code: 'NOT_SEATED' };
+    if (!this.missQ[seat].length) return { ok: true };
+    this.missQ[seat] = [];
+    this.version++;
+    return { ok: true };
+  }
+
   // Tính lại đếm ngược: dưới 2 người chơi → thôi đếm; đủ 2 → đếm 10 giây (đang đếm thì giữ nguyên), kể cả khi
   // những người đang trong phòng đều đã chọn — để người thứ 3, 4 còn đang mở link kịp vào ghế.
   // Chỉ chia luôn khi đủ cả 4 ghế đều có người, đang online và đã chọn (không còn ai vào thêm được).
@@ -1055,6 +1084,7 @@ export class RoomStateMachine {
       gamesUntilReseat: this.gamesUntilReseat(),
       ledger: this.ledger,
       history: this.history,
+      missQ: this.missQ,
       // toàn bộ sự kiện của ván đang chơi + ván đã xong gần nhất
       log: this.log.filter((e) => e.g > 0 && e.g >= this.gameNo - (this.phase === 'playing' ? 1 : 0)),
       lastEvent: this.lastEvent,
@@ -1081,6 +1111,7 @@ export class RoomStateMachine {
         dealtAt: g.dealtAt || 0,
         vote: g.vote ? { until: g.vote.until, voters: g.vote.voters, votes: g.vote.votes } : null,
         voteEnd: g.voteEnd || null,
+        missed: ended ? g.missed || null : null, // ghế nghỉ có tứ quý 2: chỉ lộ khi hết ván
         straightChain: (g.table && g.table.combo.type === 'quad' ? g.quadChain : g.straightChain) || 0,
         hand: seat >= 0 ? g.hands[seat] : [],
         hands: ended ? g.hands : null,
