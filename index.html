@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0f3d2e">
 <link rel="icon" href="data:,">
 <title>Tiến Lên Miền Bắc</title>
@@ -24,6 +24,7 @@
   :root {
     --bg0: #06140f; --bg1: #0b2a1f; --felt: #17694a; --felt-dark: #0c3627;
     --ink: #f5f1e6; --muted: #a9bfb3; --gold: #f5c451; --gold2: #e7a630;
+    --p0: #f2c14e; --p1: #5ec8f2; --p2: #ff8a80; --p3: #a5d66f; /* màu từng người (giống trang thống kê) */
     --red: #d0303a; --black: #1d1d1f; --card: #fffdf8; --danger: #ef5a5f; --ok: #3fd38a;
     --glass: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03));
     --line: rgba(255,255,255,.09);
@@ -367,15 +368,30 @@
   @keyframes bubOut { to { opacity: 0; translate: 0 -6px; } }
 
   .chat-panel { height: min(80dvh, 640px); display: flex; flex-direction: column; padding-bottom: 0 !important; }
-  .ph-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } /* 6 câu nói nhanh: lưới 2 cột, thấy hết không cần vuốt */
+  /* câu nói nhanh: 2 hàng, nhiều hơn thì vuốt sang phải; mép phải mờ dần khi còn câu phía sau */
+  .ph-row { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: max-content; gap: 6px;
+    overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin: 0 -18px; padding: 0 18px 12px; scroll-padding: 0 18px; border-bottom: 1px solid var(--line); }
+  .ph-row.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
   .ph-row::-webkit-scrollbar { display: none; }
-  .ph { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 9px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); font-size: var(--fs-md); font-weight: 600; }
-  .msgs { flex: 1; overflow-y: auto; padding: 12px 0 8px; display: flex; flex-direction: column; gap: 8px; }
-  .msg { max-width: 78%; align-self: flex-start; }
-  .msg .who { font-size: var(--fs-xs); color: var(--muted); margin: 0 0 3px 10px; font-weight: 600; }
-  .msg .tx { background: rgba(255,255,255,.09); border: 1px solid var(--line); padding: 8px 12px; border-radius: 16px 16px 16px 6px; font-size: var(--fs-md); line-height: 1.35; }
+  .ph { white-space: nowrap; padding: 7px 14px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); font-size: var(--fs-md); font-weight: 600; }
+  .msgs-box { flex: 1; min-height: 0; position: relative; display: flex; }
+  .msgs { flex: 1; overflow-y: auto; padding: 12px 0 8px; display: flex; flex-direction: column; gap: 4px; }
+  /* mỗi người một màu: tên và bong bóng; tin của mình nằm bên phải, tô đặc màu của mình */
+  .msg { --pc: var(--muted); max-width: 78%; align-self: flex-start; }
+  .msg.s0 { --pc: var(--p0); } .msg.s1 { --pc: var(--p1); } .msg.s2 { --pc: var(--p2); } .msg.s3 { --pc: var(--p3); }
+  .msg.first { margin-top: 8px; } .msgs > :first-child { margin-top: 0; }
+  .msg .who { font-size: var(--fs-xs); color: var(--pc); margin: 0 0 3px 12px; font-weight: 700; }
+  .msg .tx { background: color-mix(in srgb, var(--pc) 15%, rgba(0,0,0,.12)); border: 1px solid color-mix(in srgb, var(--pc) 42%, transparent); padding: 8px 12px; border-radius: 16px 16px 16px 6px; font-size: var(--fs-md); line-height: 1.35; overflow-wrap: anywhere; }
   .msg.me { align-self: flex-end; }
-  .msg.me .tx { background: linear-gradient(135deg, #ffd776, var(--gold2)); color: #2a2006; border-color: transparent; border-radius: 16px 16px 6px 16px; }
+  .msg.me .tx { background: var(--pc); color: #17140c; border-color: transparent; border-radius: 16px 16px 6px 16px; }
+  .newmsg { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); min-height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(245,196,81,.55);
+    background: #1d3a2c; color: var(--gold); font: inherit; font-size: var(--fs-sm); font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.45); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .newmsg[hidden] { display: none; }
+  /* đang gõ (bàn phím mở): ẩn câu nói nhanh, khung vừa phần màn hình còn lại để dòng lượt luôn thấy */
+  #chatLayer .ov.sheet { padding-bottom: var(--kbh, 0px); }
+  .chat-panel.kb { height: min(calc(var(--vvh, 100dvh) - 10px), 640px); }
+  .chat-panel.kb .grab, .chat-panel.kb .ph-row { display: none; }
+  .chat-panel.kb .chat-status { min-height: 40px; margin: -6px 0 6px; }
   .msg .tx.emo { background: none; border: 0; font-size: 34px; padding: 0 4px; }
   .msg .tm { font-size: var(--fs-2xs); color: var(--muted); margin: 3px 10px 0; }
   .msg.me .tm { text-align: right; }
@@ -2020,7 +2036,7 @@ function sendChat(text) {
   if (!text || !S || S.me < 0) return;
   T.chat(S.me, text);
 }
-if (SIM) window.__chat = { add: addChat, reset: () => { chat = []; unread = 0; bubbles.clear(); }, setUnread: (n) => { unread = n; } };
+if (SIM) window.__chat = { add: (...a) => { addChat(...a); if (chatOpen) updateChatMsgs(); }, reset: () => { chat = []; unread = 0; bubbles.clear(); }, setUnread: (n) => { unread = n; } };
 const chatBtn = (cls = 'btn ibtn-lg') => `<button class="${cls} chat-btn" data-act="chat" data-p="a" aria-label="Chat" style="position:relative">${icon('chat')}${unread ? `<span class="n">${unread}</span>` : ''}</button>`;
 function bubbleHtml(seat) {
   const b = bubbles.get(seat);
@@ -2040,7 +2056,8 @@ function chatMsgsHtml() {
     const me = m.seat === S.me, prev = chat[i - 1];
     const gap = !prev || m.at - prev.at > 5 * 60e3;
     const showName = !me && (gap || prev.seat !== m.seat);
-    return `${gap ? `<div class="day">${hhmm(m.at)}</div>` : ''}<div class="msg ${me ? 'me' : ''}">${showName ? `<div class="who">${esc(seatName(m.seat))}</div>` : ''}<div class="tx ${m.emo ? 'emo' : ''}">${esc(m.text)}</div></div>`;
+    const first = gap || prev.seat !== m.seat; // tin đầu của một chuỗi cùng người → cách xa hơn
+    return `${gap ? `<div class="day" data-k="d${m.at}">${hhmm(m.at)}</div>` : ''}<div class="msg s${m.seat} ${me ? 'me' : ''} ${first ? 'first' : ''}" data-k="m${m.at}.${m.seat}">${showName ? `<div class="who">${esc(seatName(m.seat))}</div>` : ''}<div class="tx ${m.emo ? 'emo' : ''}">${esc(m.text)}</div></div>`;
   }).join('') || '<p class="cap">Chưa có tin nào. Bấm một câu ở trên hoặc gõ tin nhắn.</p>';
 }
 // Dòng trạng thái ván: biết tới lượt mình mà không phải rời khung chat
@@ -2079,12 +2096,27 @@ function updateChatStatus() {
   const panel = chatLayer.querySelector('.chat-panel'); if (panel) panel.classList.toggle('mine', cls === 'mine');
   tickTimers();
 }
+// Danh sách tin chỉ thêm tin mới (không dựng lại tin cũ). Đang ở cuối thì bám theo tin mới; đang kéo lên đọc tin cũ thì để yên
+// và hiện nút "↓ n tin mới" để nhảy xuống.
+let chatSeen = 0;
 function updateChatMsgs(forceBottom = false) {
   const box = chatLayer.querySelector('.msgs');
   if (!box) return;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-  box.innerHTML = chatMsgsHtml();
-  if (forceBottom || atBottom) box.scrollTop = box.scrollHeight; // đang ở cuối thì bám theo tin mới; đang đọc tin cũ thì để yên
+  const keep = freshEls; patch(box, chatMsgsHtml()); freshEls = keep;
+  if (forceBottom || atBottom) { box.scrollTop = box.scrollHeight; chatSeen = chat.length; }
+  newMsgBtn();
+}
+function newMsgBtn() {
+  const b = chatLayer.querySelector('.newmsg');
+  if (!b) return;
+  const n = chat.length - chatSeen;
+  b.hidden = n <= 0;
+  if (n > 0) b.textContent = `↓ ${n} tin mới`;
+}
+function phMore() { // mép phải mờ khi còn câu nói nhanh phía sau
+  const r = chatLayer.querySelector('.ph-row');
+  if (r) r.classList.toggle('more', r.scrollLeft + r.clientWidth < r.scrollWidth - 2);
 }
 function openChat() {
   chatOpen = true; unread = 0;
@@ -2092,12 +2124,15 @@ function openChat() {
     <div class="grab"></div>
     <div class="chat-status"></div>
     <div class="ph-row">${PHRASES.map((p) => `<button class="ph" data-act="react" data-t="${esc(p)}">${esc(p)}</button>`).join('')}</div>
-    <div class="msgs"></div>
+    <div class="msgs-box"><div class="msgs"></div><button class="newmsg" data-act="chatBottom" hidden></button></div>
     <form class="chat-input" data-chat><input name="t" placeholder="Nhắn cả bàn…" maxlength="120" autocomplete="off" enterkeyhint="send"><button class="btn primary send" aria-label="Gửi">${icon('send')}</button></form>
   </div></div>`;
   updateChatStatus();
   updateChatMsgs(true);
-  requestAnimationFrame(() => updateChatMsgs(true)); // sau khi sheet có kích thước thật
+  requestAnimationFrame(() => { updateChatMsgs(true); phMore(); }); // sau khi sheet có kích thước thật
+  const box = chatLayer.querySelector('.msgs');
+  box.addEventListener('scroll', () => { if (box.scrollHeight - box.scrollTop - box.clientHeight < 60 && chatSeen < chat.length) { chatSeen = chat.length; newMsgBtn(); } }, { passive: true });
+  chatLayer.querySelector('.ph-row').addEventListener('scroll', phMore, { passive: true });
   render();
 }
 function closeChat() {
@@ -2759,6 +2794,7 @@ document.addEventListener('click', (e) => {
     case 'chat': openChat(); break;
     case 'closeChat': closeChat(); break;
     case 'react': closeChat(); sendChat(el.dataset.t); break;
+    case 'chatBottom': { const box = chatLayer.querySelector('.msgs'); if (box) box.scrollTo({ top: box.scrollHeight, behavior: reduceMotion() ? 'auto' : 'smooth' }); chatSeen = chat.length; newMsgBtn(); break; }
     case 'rules': modal = 'rules'; render(); break;
     case 'share': shareRoom(); break;
     case 'toggleRow': openRows.set(el.dataset.k, el.dataset.open !== '1'); render(); break;
@@ -2844,6 +2880,30 @@ const endDrag = (e) => {
 app.addEventListener('pointerup', endDrag);
 app.addEventListener('pointercancel', (e) => { if (drag && drag.active) { drag.idx = null; } endDrag(e); });
 
+// Bàn phím: khi ô nhập đang được gõ thì khung chat chuyển sang dạng gọn (class kb); chiều cao theo phần màn hình còn thấy.
+// Android (interactive-widget=resizes-content) tự co trang; iPhone thì đẩy khung lên bằng --kbh.
+function kbSync() {
+  const vv = window.visualViewport, root = document.documentElement;
+  if (!vv) return;
+  root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+  root.style.setProperty('--kbh', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
+  const p = chatLayer.querySelector('.chat-panel.kb'), box = p && p.querySelector('.msgs');
+  if (box) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; }); // bàn phím bật lên/co khung: giữ tin mới nhất trong tầm mắt
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', kbSync); visualViewport.addEventListener('scroll', kbSync); }
+chatLayer.addEventListener('focusin', (e) => {
+  if (!e.target.matches('.chat-input input')) return;
+  kbSync();
+  const p = chatLayer.querySelector('.chat-panel'); if (p) p.classList.add('kb');
+  const box = chatLayer.querySelector('.msgs'); if (box) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; chatSeen = chat.length; newMsgBtn(); });
+});
+chatLayer.addEventListener('focusout', (e) => {
+  if (!e.target.matches('.chat-input input')) return;
+  setTimeout(() => { // bấm Gửi thì ô nhập lấy lại focus ngay → không nháy
+    const inp = chatLayer.querySelector('.chat-input input'), p = chatLayer.querySelector('.chat-panel');
+    if (p && document.activeElement !== inp) { p.classList.remove('kb'); requestAnimationFrame(phMore); }
+  }, 120);
+});
 chatLayer.addEventListener('submit', (e) => {
   if (!e.target.matches('[data-chat]')) return;
   e.preventDefault();
