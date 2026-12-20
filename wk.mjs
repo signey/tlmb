@@ -1,5 +1,3 @@
-// Luồng nghĩ phụ (chạy riêng để màn hình không đứng). Dùng bộ não của trang dạy đánh (signey/tlmb-coach, cùng tên miền).
-// Chỉ nhận thông tin công khai: bài mình, bài đã ra, số lá từng người, các nước đã đi — không bao giờ có bài ẩn của người khác.
 import { determinize, stateFor } from '../tlmb-coach/play/src/grade-core.mjs';
 import { applyN, movesAt } from '../tlmb-coach/play/src/sim/solver.mjs';
 import { rng, playout2 } from '../tlmb-coach/play/src/sim/rollout.mjs';

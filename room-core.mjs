@@ -4,7 +4,7 @@
 //
 // Node rooms/{room} = { state: "<JSON của RoomStateMachine>" } — lưu dạng chuỗi để RTDB không làm rơi mảng rỗng / null.
 // Lưu ý: ai đăng nhập cũng đọc được state (kể cả bài người khác) — chấp nhận được khi chơi với người quen.
-import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261220b'; // cùng APP_V với index.html
+import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261220c'; // cùng APP_V với index.html
 
 export const DEFAULT_ROOM = 'tlmb-fixed-4p';
 export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || DEFAULT_ROOM;
@@ -135,10 +135,10 @@ export function applyAction(node, { room, uid, msg, now, seed, online, expectV }
       res = seat >= 0 ? sm.release(seat, now) : err('NOT_SEATED');
       break;
     case 'play':
-      res = sm.play(seat, (msg.cards || []).map(Number), now, { bot: msg.bot === 1 });
+      res = sm.play(seat, (msg.cards || []).map(Number), now, { x: msg.x === 1 });
       break;
     case 'pass':
-      res = sm.pass(seat, now, { bot: msg.bot === 1 });
+      res = sm.pass(seat, now, { x: msg.x === 1 });
       break;
     case 'vote':
       // cả bàn đồng ý → chia lại ngay (xào bằng crypto như lúc bắt đầu)
@@ -148,15 +148,15 @@ export function applyAction(node, { room, uid, msg, now, seed, online, expectV }
       // hết ván: chơi / không chơi ván sau (đổi ý được); người cuối chọn xong thì chia luôn → cần bộ xào
       res = seat >= 0 ? sm.chooseNext(seat, msg.play === true, now, typeof seed === 'string' && seed.startsWith('test:') ? seededRng(Number(seed.slice(5))) : secureRng()) : err('NOT_SEATED');
       break;
-    case 'setBot': // bật / tắt đánh hộ cho ghế mình
-      res = seat >= 0 ? sm.setBot(seat, msg.on === true, msg.w) : err('NOT_SEATED');
+    case 'cfg':
+      res = seat >= 0 ? sm.setAux(seat, msg.on === true, msg.w) : err('NOT_SEATED');
       break;
-    case 'bot': { // một máy bất kỳ trong bàn đánh hộ ghế msg.as (ghế đó phải đang bật đánh hộ); k = số nước lúc máy đó tính
+    case 'aux': {
       const x = Number(msg.as);
-      if (!(sm.bots && sm.bots[x])) { res = err('NO_BOT'); break; }
+      if (!(sm.aux && sm.aux[x])) { res = err('STALE'); break; }
       if (msg.act === 'next') { res = sm.nextAsk ? sm.chooseNext(x, true, now, typeof seed === 'string' && seed.startsWith('test:') ? seededRng(Number(seed.slice(5))) : secureRng()) : err('STALE'); break; }
       if (msg.k !== sm.moveCount()) { res = err('STALE'); break; }
-      res = msg.act === 'play' ? sm.play(x, (msg.cards || []).map(Number), now, { bot: true }) : sm.pass(x, now, { bot: true });
+      res = msg.act === 'play' ? sm.play(x, (msg.cards || []).map(Number), now, { x: true }) : sm.pass(x, now, { x: true });
       break;
     }
     case 'ackMiss': // đã xem thông báo "bỏ lỡ tới trắng"
