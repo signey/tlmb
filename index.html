@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261219a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261220a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -878,6 +878,8 @@
     background: color-mix(in srgb, var(--pc) 16%, transparent); border: 1px solid color-mix(in srgb, var(--pc) 40%, transparent); color: color-mix(in srgb, var(--pc) 80%, #fff); }
   .pg-sum span.live { --pc: #f5f1e6; }
   .pg-sum span b { font-weight: 800; }
+  .hd-title { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .hd-title .bt { color: var(--gold); font-weight: 900; margin-left: 2px; }
   .rv-title { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   @keyframes cryIn { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 </style>
@@ -889,7 +891,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261219a';
+import * as E from './engine.mjs?v=20261220a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1320,7 +1322,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261219a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261220a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1562,8 +1564,8 @@ function SimTransport(onState, onError, onConn, onChat) {
     switch (msg.type) {
       case 'ready': return sm.setReady(seat, msg.on !== false, now, rng);
       case 'watch': return sm.setWatch(seat, msg.on !== false, now);
-      case 'play': return sm.play(seat, msg.cards, now);
-      case 'pass': return sm.pass(seat, now);
+      case 'play': return sm.play(seat, msg.cards, now, { bot: msg.bot === 1 });
+      case 'pass': return sm.pass(seat, now, { bot: msg.bot === 1 });
       case 'vote': return sm.vote(seat, msg.yes === true, now, rng);
       case 'next': return sm.chooseNext(seat, msg.play === true, now, rng);
       case 'ackMiss': return sm.ackMiss(seat);
@@ -1746,6 +1748,132 @@ function onState(st) {
   }
   if (st.lastEvent) lastV = st.lastEvent.v; else if (lastV === -1) lastV = 0;
   render();
+  botTick();
+}
+
+// ===== Đánh hộ (ẩn): bấm giữ 3 giây vào tiêu đề "Ván …" trên cùng để bật/tắt. Lần đầu cần mã của trang dạy đánh.
+// Bộ não lấy từ trang dạy đánh (cùng tên miền); chỉ dùng thông tin công khai. Nước đánh hộ được đánh dấu trong biên bản (b: 1).
+// Không đụng tới bỏ phiếu chia lại hay chọn chơi ván sau.
+const BOT_KEY = 'tlmb:bot', CK_KEY = 'tlmb:ck';
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+let botOn = lsGet(BOT_KEY) === '1', botW = null, botWorker = null, botBusy = null, botReq = 0;
+async function botWeights(k) {
+  const r = await fetch(new URL('../tlmb-coach/data/results.json', location.href) + '?' + Date.now(), { cache: 'no-store' });
+  const box = await r.json();
+  const b = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(k), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b(box.salt), iterations: box.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(box.iv) }, key, b(box.ct));
+  const res = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  if (!res.bots) throw new Error('no bots');
+  return res.bots;
+}
+async function botEnsure() {
+  if (!botW) {
+    const k = lsGet(CK_KEY);
+    if (!k) return false;
+    try { botW = await botWeights(k); } catch { botW = null; return false; }
+  }
+  if (!botWorker) {
+    botWorker = new Worker(new URL('./assist.mjs', location.href), { type: 'module' });
+    botWorker.onmessage = (ev) => { const p = botPending.get(ev.data.id); if (p) { botPending.delete(ev.data.id); p(ev.data); } };
+  }
+  return true;
+}
+const botPending = new Map();
+async function botToggle() {
+  if (!botOn && !lsGet(CK_KEY)) { modal = 'botkey'; render(); return; }
+  botOn = !botOn; lsSet(BOT_KEY, botOn ? '1' : '0');
+  if (navigator.vibrate) navigator.vibrate(botOn ? [30, 60, 30] : 30);
+  if (botOn && !(await botEnsure())) { botOn = false; lsSet(BOT_KEY, '0'); showToast('Không mở được dữ liệu', true); }
+  render(); botTick();
+}
+async function botSaveKey(raw) {
+  const t = String(raw || '').trim(), m = t.match(/[#&?]k=([^&\s]+)/);
+  const k = m ? decodeURIComponent(m[1]) : t;
+  if (!k) return;
+  try { botW = await botWeights(k); } catch { showToast('Mã không đúng', true); return; }
+  lsSet(CK_KEY, k); modal = null; botOn = false; await botToggle();
+}
+// Thông tin công khai của ván → dạng mà bộ não hiểu (giống bảng quyết định của trang dạy đánh)
+function botInput() {
+  const g = S.game, me = S.me, names = S.slots.map((x) => x.name);
+  const ordAll = (S.seatOrder || [0, 1, 2, 3]).filter((i) => g.active[i]);
+  const after = (p) => { const k = ordAll.indexOf(p), o = []; for (let i = 1; i < ordAll.length; i++) o.push(ordAll[(k + i) % ordAll.length]); return o; };
+  const srt = (a) => [...a].sort((x, y) => x - y);
+  const ev = (S.log || []).filter((e) => e.g === S.gameNo);
+  let from = 0; ev.forEach((e, i) => { if (e.kind === 'start') from = i + 1; });
+  const moves = ev.slice(from).filter((e) => e.kind === 'play' || e.kind === 'chop' || e.kind === 'pass');
+  const cnt = [0, 1, 2, 3].map((i) => (g.active[i] ? 13 : 0)), seen = [];
+  let table = null, passed = new Set(), round = null, prevT = g.dealtAt || null;
+  const hist = moves.map((e, k) => {
+    if (e.round !== round) { round = e.round; table = null; passed = new Set(); }
+    const play = e.kind !== 'pass';
+    const h = { s: e.seat, k, ch: play ? 0 : -1, why: play ? (e.auto ? 'auto' : 'manual') : e.why || 'manual', forced: false, must: k === 0 && play ? e.cards[0] : null,
+      lead: !table, tbl: table ? { c: table.c, by: table.by } : null, legal: play ? [srt(e.cards)] : [], np: ordAll.length, pub: srt(seen),
+      opp: after(e.seat).map((o) => ({ s: o, n: cnt[o], out: passed.has(o) })), think: e.at != null && prevT != null ? e.at - prevT : null, p: names[e.seat] };
+    prevT = e.at != null ? e.at : prevT;
+    if (play) { cnt[e.seat] -= e.cards.length; seen.push(...e.cards); table = { c: srt(e.cards), by: e.seat }; }
+    else if (table) passed.add(e.seat);
+    return h;
+  });
+  const opp = after(me).map((o) => ({ s: o, n: g.counts[o], out: (g.passed || []).includes(o) }));
+  const seats = [me, ...opp.map((o) => o.s)];
+  const quad = g.table && g.table.combo.type === 'quad';
+  const d = { k: hist.length, s: me, h: srt(g.hand), pub: srt(seen), opp, np: ordAll.length, lead: !g.table, tbl: g.table ? { c: srt(g.table.combo.cards), by: g.table.seat } : null,
+    seats, played: seats.map((i) => !!(g.playedAny && g.playedAny[i])), chain: { qc: quad ? g.straightChain || 0 : 0, sc: quad ? 0 : g.straightChain || 0, list: [] }, opens: 0 };
+  const Wby = {}; for (const i of seats) Wby[i] = i === me ? botW.shared : botW.personal[names[i]] || botW.shared;
+  const cands = myMoves().map((m) => srt(m.cards));
+  if (g.table || !cands.length) cands.push(null);
+  return { d, hist, Wby, cands };
+}
+let botDone = '';
+async function botTick() {
+  if (!botOn || !S || S.me < 0) return;
+  const g = S.game;
+  if (S.phase !== 'playing' || !g || g.vote || g.turn !== S.me || !g.active[S.me]) return;
+  const tag = `${S.gameNo}:${(S.log || []).length}:${g.round}`;
+  if (botBusy === tag || botDone === tag) return;
+  botBusy = tag;
+  const t0 = Date.now();
+  try {
+    if (!(await botEnsure())) { botBusy = null; return; }
+    const inp = botInput();
+    let cards;
+    if (inp.cands.length === 1) cards = inp.cands[0];
+    else {
+      const r = await new Promise((ok) => { const id = ++botReq; botPending.set(id, ok); botWorker.postMessage({ id, ...inp, K: 40, M: 256, seed: (Math.random() * 2 ** 31) | 0 }); });
+      if (r.error) throw new Error(r.error);
+      cards = r.cards;
+    }
+    // nghĩ như người: 1,5–4 giây kể từ lúc tới lượt, không sát giờ
+    const left = (g.turnExpiresAt || Infinity) - now();
+    const wait = Math.min(1500 + Math.random() * 2500 - (Date.now() - t0), left - 2500);
+    if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+    const g2 = S.game;
+    if (!botOn || S.phase !== 'playing' || !g2 || g2.turn !== S.me || `${S.gameNo}:${(S.log || []).length}:${g2.round}` !== tag) return; // anh đã tự đánh / bàn đã đổi
+    botDone = tag;
+    if (cards) sendAct('play', { type: 'play', cards, bot: 1 }); else sendAct('pass', { type: 'pass', bot: 1 });
+  } catch (e) { console.error('assist', e); }
+  finally { if (botBusy === tag) botBusy = null; }
+}
+{ // bấm giữ 3 giây vào tiêu đề "Ván …"
+  let t = null, x0 = 0, y0 = 0;
+  const stop = () => { if (t) { clearTimeout(t); t = null; } };
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest || !e.target.closest('header .hd-title') || !S || S.me < 0) return;
+    stop(); x0 = e.clientX; y0 = e.clientY;
+    t = setTimeout(() => { t = null; botToggle(); }, 3000);
+  });
+  document.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); }, { passive: true });
+  ['pointerup', 'pointercancel'].forEach((k) => document.addEventListener(k, stop, { capture: true, passive: true }));
+}
+function botKeyModal() {
+  return `<div class="ov top" data-k="ov-botkey" data-act="closeModal" data-p><div class="panel" data-stop>
+    <div class="phead"><h2>Mã</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
+    <form class="chat-input" data-form="botkey" style="margin:4px 0 0"><input name="k" type="password" autocomplete="off" placeholder="Dán link hoặc mã" aria-label="Mã"><button class="send" type="submit" aria-label="Lưu">${icon('send')}</button></form>
+  </div></div>`;
 }
 
 // ===== Bắt buộc cập nhật: phòng đã có máy chạy bản mới hơn → tải lại (kèm tham số để bỏ qua cache) =====
@@ -2010,6 +2138,7 @@ function renderInner() {
   if (S.game && S.phase === 'playing' && S.game.paused) html += pauseOverlay();
   if (modal === 'ledger') html += ledgerModal();
   if (modal === 'review') html += reviewModal();
+  if (modal === 'botkey') html += botKeyModal();
   if (modal === 'menu') html += menuSheet();
   if (modal === 'rules') html += rulesSheet();
   if (modal === 'peek' && S.phase === 'roundEnd') html += peekModal();
@@ -2221,7 +2350,7 @@ function header() {
     : `Ván ${S.gameNo}${S.phase === 'playing' && g.round ? ` <small>· vòng ${g.round}</small>` : ''}`;
   const dot = SIM ? '' : `<span class="dot ${connected ? '' : 'off'}"></span>`;
   return `<header data-p>
-    <div class="hd-title" data-p="a">${dot}<span>${title}</span></div>
+    <div class="hd-title" data-p="a">${dot}<span>${title}</span>${botOn && me >= 0 ? '<span class="bt" aria-hidden="true">·</span>' : ''}</div>
     ${!SIM && !connected ? `<span class="pill warn">Mất mạng</span>` : ''}
     ${me >= 0 && g ? `<button class="ibtn" data-act="review" aria-label="Bài đã đánh">${icon('history')}</button>` : ''}
     ${me >= 0 ? `<button class="pill money ${tone(bal)}" data-act="ledger" data-p="a" aria-label="Bảng tiền">${icon('wallet')}${money(bal)}</button>` : ''}
@@ -3062,6 +3191,12 @@ chatLayer.addEventListener('focusout', (e) => {
     const inp = chatLayer.querySelector('.chat-input input'), p = chatLayer.querySelector('.chat-panel');
     if (p && document.activeElement !== inp) { p.classList.remove('kb'); requestAnimationFrame(phMore); }
   }, 120);
+});
+app.addEventListener('submit', (e) => {
+  const f = e.target;
+  if (!f.matches('[data-form="botkey"]')) return;
+  e.preventDefault();
+  botSaveKey(f.querySelector('input').value);
 });
 chatLayer.addEventListener('submit', (e) => {
   if (!e.target.matches('[data-chat]')) return;

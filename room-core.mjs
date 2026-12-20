@@ -4,7 +4,7 @@
 //
 // Node rooms/{room} = { state: "<JSON của RoomStateMachine>" } — lưu dạng chuỗi để RTDB không làm rơi mảng rỗng / null.
 // Lưu ý: ai đăng nhập cũng đọc được state (kể cả bài người khác) — chấp nhận được khi chơi với người quen.
-import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261219a'; // cùng APP_V với index.html
+import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261220a'; // cùng APP_V với index.html
 
 export const DEFAULT_ROOM = 'tlmb-fixed-4p';
 export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || DEFAULT_ROOM;
@@ -135,10 +135,10 @@ export function applyAction(node, { room, uid, msg, now, seed, online, expectV }
       res = seat >= 0 ? sm.release(seat, now) : err('NOT_SEATED');
       break;
     case 'play':
-      res = sm.play(seat, (msg.cards || []).map(Number), now);
+      res = sm.play(seat, (msg.cards || []).map(Number), now, { bot: msg.bot === 1 });
       break;
     case 'pass':
-      res = sm.pass(seat, now);
+      res = sm.pass(seat, now, { bot: msg.bot === 1 });
       break;
     case 'vote':
       // cả bàn đồng ý → chia lại ngay (xào bằng crypto như lúc bắt đầu)

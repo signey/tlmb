@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261219a';
+export const APP_V = '20261220a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -492,6 +492,7 @@ export class RoomStateMachine {
         const o = { t: m.at != null ? m.at - t0 : null, s: m.seat, k: m.kind === 'pass' ? 'x' : m.kind === 'chop' ? 'c' : 'p', r: m.round || 1 };
         if (m.kind !== 'pass') { o.c = m.cards; if (m.auto) o.auto = 1; if (m.kind === 'chop') { o.victim = m.victim; o.amount = m.amount; } }
         else o.why = m.why || 'manual';
+        if (m.bot) o.b = 1; // nước do máy đánh hộ (để phân tích lối chơi bỏ qua)
         return o;
       }),
       left: g.hands, // bài còn trên tay lúc hết ván
@@ -762,7 +763,7 @@ export class RoomStateMachine {
     return null;
   }
 
-  play(seat, cards, now, { auto = false } = {}) {
+  play(seat, cards, now, { auto = false, bot = false } = {}) {
     const bad = this.guard(seat);
     if (bad) return bad;
     const g = this.game;
@@ -835,7 +836,7 @@ export class RoomStateMachine {
         ? `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} (${formatMoney(chop.amount)})`
         : `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} — ${this.name(chop.victim)} mất ${chop.units} cây (${formatMoney(chop.amount).replace('+', '')})`;
     const fullText = takenUnits ? `${text}; ${this.name(seat)} ăn luôn ${takenUnits} cây của các lần chặt trước` : text;
-    const ev = { kind: chop ? 'chop' : 'play', seat, text: fullText, round, cards: combo.cards, auto: !!auto, amount: chop ? chop.amount : 0, victim: chop ? chop.victim : null, at: now };
+    const ev = { kind: chop ? 'chop' : 'play', seat, text: fullText, round, cards: combo.cards, auto: !!auto, amount: chop ? chop.amount : 0, victim: chop ? chop.victim : null, at: now, ...(bot ? { bot: 1 } : {}) };
     if (g.hands[seat].length === 0) {
       this.bump(ev);
       return this.finish(seat, now);
@@ -845,7 +846,7 @@ export class RoomStateMachine {
     return { ok: true };
   }
 
-  pass(seat, now, { reason = 'manual' } = {}) {
+  pass(seat, now, { reason = 'manual', bot = false } = {}) {
     const bad = this.guard(seat);
     if (bad) return bad;
     const g = this.game;
@@ -856,7 +857,7 @@ export class RoomStateMachine {
       g.openPasses++;
       g.mustInclude = null; // lá bắt buộc nằm trên tay người nhường → người kế tiếp mở tự do
       g.mustInclude3S = false;
-      this.bump({ kind: 'pass', seat, round: g.round || 1, at: now, why: reason === 'offline' ? 'offline' : 'stuck', text: reason === 'offline' ? `${this.name(seat)} offline, hết giờ — nhường quyền mở vòng` : `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
+      this.bump({ kind: 'pass', seat, round: g.round || 1, at: now, why: reason === 'offline' ? 'offline' : 'stuck', ...(bot ? { bot: 1 } : {}), text: reason === 'offline' ? `${this.name(seat)} offline, hết giờ — nhường quyền mở vòng` : `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
       if (g.openPasses >= this.activeCount()) return this.finish(null, now);
       g.turn = this.nextActive(seat);
       g.lastSeat = g.turn;
@@ -866,7 +867,7 @@ export class RoomStateMachine {
     g.passed.push(seat);
     const round = g.round || 1;
     this.advance(now);
-    this.bump({ kind: 'pass', seat, round, at: now, why: reason, text: `${this.name(seat)} bỏ lượt${why}` });
+    this.bump({ kind: 'pass', seat, round, at: now, why: reason, ...(bot ? { bot: 1 } : {}), text: `${this.name(seat)} bỏ lượt${why}` });
     return { ok: true };
   }
 
