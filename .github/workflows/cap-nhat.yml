@@ -1,0 +1,30 @@
+name: cap-nhat
+# Chạy một lần lúc 03:00 giờ Việt Nam ngày 21/12 (20:00 UTC ngày 20/12): đưa nhánh pending lên main, dựng lại trang, rồi tự xoá.
+on:
+  schedule:
+    - cron: '0 20 20 12 *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Đưa bản chờ lên main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin pending
+          git cherry-pick origin/pending
+          git rm -q .github/workflows/cap-nhat.yml
+          git commit -q -m "Dọn lịch chạy"
+          git push origin HEAD:main
+          git push origin --delete pending || true
+      - name: Dựng lại trang
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST repos/${{ github.repository }}/pages/builds || true
