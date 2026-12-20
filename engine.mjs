@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261220a';
+export const APP_V = '20261220b';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -352,7 +352,8 @@ export class RoomStateMachine {
     this.ledger = [0, 0, 0, 0];
     this.ready = [false, false, false, false]; // đồng thuận bắt đầu ván mới
     this.history = []; // [{ no, winner, delta:[x4], opener, voteBy, miss }] — tiền từng ván; voteBy = ai bấm "Không chia" (giữ ván); miss = [ghế, tiền] ghế nghỉ có tứ quý 2
-    this.missQ = [[], [], [], []]; // người nghỉ đúng ván ghế mình có tứ quý 2 mà lúc hết ván không có mặt: [{ no, gain }] — báo khi họ vào lại
+    this.missQ = [[], [], [], []];
+    this.bots = {}; // ghế đang được máy đánh hộ: { [ghế]: { w } } — máy nào trong bàn cũng có thể đánh hộ (kể cả khi chủ ghế tắt máy); bàn về phòng chờ thì tự tắt // người nghỉ đúng ván ghế mình có tứ quý 2 mà lúc hết ván không có mặt: [{ no, gain }] — báo khi họ vào lại
     this.gameNo = 0;
     this.prevWinner = null;
     this.seatOrder = null; // thứ tự ngồi quanh bàn (theo chiều lượt đánh), vd [0,2,3,1]; null = chưa bốc
@@ -377,6 +378,7 @@ export class RoomStateMachine {
     if (!Array.isArray(this.ready) || this.ready.length !== SEATS) this.ready = [false, false, false, false];
     if (!Array.isArray(this.history)) this.history = [];
     if (!Array.isArray(this.missQ) || this.missQ.length !== SEATS) this.missQ = [[], [], [], []];
+    if (!this.bots || typeof this.bots !== 'object' || Array.isArray(this.bots)) this.bots = {};
     const la = this.lobbyAsk;
     if (!la || typeof la !== 'object' || !la.choice || typeof la.choice !== 'object') {
       // phòng do bản cũ ghi: chuyển "Sẵn sàng" → Chơi, "chỉ xem" → Không chơi
@@ -420,7 +422,7 @@ export class RoomStateMachine {
     return this.slots[seat].name;
   }
   offlineSeats() {
-    return this.slots.map((s, i) => (s.online || !this.isActive(i) ? -1 : i)).filter((i) => i >= 0);
+    return this.slots.map((s, i) => (this.here(i) || !this.isActive(i) ? -1 : i)).filter((i) => i >= 0);
   }
   // Ghế có chơi ván hiện tại không (ván thiếu người: ghế vắng bị bỏ qua)
   isActive(i) {
@@ -577,7 +579,19 @@ export class RoomStateMachine {
   // Bitmask những người đang có mặt (đã chọn slot + online) — ván tới sẽ gồm đúng những người này.
   // Người chơi ván tới = đã chọn slot + online + không chọn "chỉ xem"
   presentMask() {
-    return this.slots.reduce((m, s, i) => (s.token && s.online && !s.watch ? m | (1 << i) : m), 0);
+    return this.slots.reduce((m, s, i) => (s.token && this.here(i) && !s.watch ? m | (1 << i) : m), 0);
+  }
+  // Có mặt: online, hoặc đang được máy đánh hộ
+  here(i) { return !!this.slots[i].online || !!(this.bots && this.bots[i]); }
+  // Đếm nước đi của ván hiện tại (để thao tác đánh hộ không áp nhầm sang lượt khác)
+  moveCount() { return this.log.filter((e) => e.g === this.gameNo && (e.kind === 'play' || e.kind === 'chop' || e.kind === 'pass')).length; }
+  // Bật / tắt đánh hộ cho ghế của mình. w = trọng số thói quen (để máy khác trong bàn đánh hộ được).
+  setBot(seat, on, w) {
+    if (!(seat >= 0 && seat < SEATS)) return this.err('NOT_SEATED');
+    if (on) this.bots[seat] = { w: w || null };
+    else delete this.bots[seat];
+    this.version++;
+    return { ok: true };
   }
   // Chỉ xem: không được chia bài, không tính tiền; giữ qua các ván tới khi bấm "Vào chơi".
   // Đổi lúc đang chơi thì áp dụng từ ván sau. Ai đã bấm sẵn sàng phải bấm lại (nhóm người chơi đã đổi).
@@ -1002,13 +1016,14 @@ export class RoomStateMachine {
     const a = this.nextAsk;
     this.nextAsk = null;
     const seats = this.claimedSeats();
-    const players = seats.filter((i) => a && a.choice[i] === true && this.slots[i].online);
+    const players = seats.filter((i) => a && a.choice[i] === true && this.here(i));
     this.ready = [false, false, false, false];
     if (players.length < 2) {
       // về phòng chờ, giữ nguyên lựa chọn vừa rồi (ai chọn Chơi vẫn là Chơi) → thêm một người chọn Chơi là đếm ngược
       this.lobbyAsk = { until: null, choice: {} };
       seats.forEach((i) => { const c = a && a.choice[i]; if (c === true || c === false) this.lobbyAsk.choice[i] = c; this.slots[i].watch = c === false; });
       this.phase = 'lobby';
+      this.bots = {}; // bàn ngừng chơi → tắt đánh hộ; bàn chơi lại sau thì không tự vào
       this.lobbyUpdate(now);
       this.bump({ kind: 'info', text: 'Chưa đủ người chơi ván sau · về phòng chờ' });
       return { ok: true };
@@ -1044,7 +1059,7 @@ export class RoomStateMachine {
       return true;
     }
     if (now >= g.turnExpiresAt) {
-      const offline = !this.slots[g.turn].online;
+      const offline = !this.here(g.turn);
       if (offline) {
         this.pass(g.turn, now, { reason: 'offline' });
       } else if (g.table) {
@@ -1080,6 +1095,7 @@ export class RoomStateMachine {
       nextAsk: this.nextAsk ? { until: this.nextAsk.until, choice: this.nextAsk.choice } : null,
       lobbyAsk: this.phase === 'lobby' ? { until: this.lobbyAsk.until, choice: this.lobbyAsk.choice } : null,
       slots: this.slots.map((s) => ({ name: s.name, claimed: !!s.token, online: s.online, watch: !!s.watch })),
+      bots: this.bots,
       seatOrder: this.order(),
       seatPicked: !!this.seatOrder,
       gamesUntilReseat: this.gamesUntilReseat(),

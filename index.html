@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261220a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261220b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -891,7 +891,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261220a';
+import * as E from './engine.mjs?v=20261220b';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1322,7 +1322,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261220a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261220b'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1521,7 +1521,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   };
   addEventListener('online', () => wake(Infinity)); // có mạng lại (đổi wifi ↔ 4G…) → nối lại ngay
   addEventListener('pageshow', (e) => { if (e.persisted) wake(Infinity); }); // quay lại trang từ bộ nhớ đệm của trình duyệt
-  return { send: (msg) => run(msg), chat, wake, exportGames };
+  return { send: (msg) => run(msg), sendQuiet: (msg) => run(msg, true), chat, wake, exportGames, peek: (seat) => { const sm = smNow(); return sm ? sm.viewFor(seat, serverNow()) : null; } };
 }
 
 // Mô phỏng: chạy RoomStateMachine ngay trong trang, 4 slot ảo, đổi góc nhìn bằng thanh trên cùng.
@@ -1569,6 +1569,14 @@ function SimTransport(onState, onError, onConn, onChat) {
       case 'vote': return sm.vote(seat, msg.yes === true, now, rng);
       case 'next': return sm.chooseNext(seat, msg.play === true, now, rng);
       case 'ackMiss': return sm.ackMiss(seat);
+      case 'setBot': return sm.setBot(seat, msg.on === true, msg.w);
+      case 'bot': {
+        const x = Number(msg.as);
+        if (!sm.bots[x]) return { ok: false, code: 'NO_BOT' };
+        if (msg.act === 'next') return sm.nextAsk ? sm.chooseNext(x, true, now, rng) : { ok: false, code: 'STALE' };
+        if (msg.k !== sm.moveCount()) return { ok: false, code: 'STALE' };
+        return msg.act === 'play' ? sm.play(x, msg.cards, now, { bot: true }) : sm.pass(x, now, { bot: true });
+      }
       default: return { ok: true };
     }
   };
@@ -1588,6 +1596,8 @@ function SimTransport(onState, onError, onConn, onChat) {
   };
   return {
     sim,
+    peek: (seat) => sm.viewFor(seat, Date.now()),
+    sendQuiet(msg) { run(sim.seat, msg); if (sim.follow && sm.phase === 'playing') sim.seat = sm.game.turn; emit(); },
     chat(seat, text) { onChat({ seat, text, at: Date.now(), fresh: true }); },
     send(msg) {
       const r = run(sim.seat, msg);
@@ -1705,6 +1715,7 @@ const T = await (SIM ? SimTransport : FB_CONFIG ? FirebaseTransport.bind(null, F
 
 function onState(st) {
   offset = st.serverNow - Date.now();
+  if (st.bots) st.slots.forEach((x, i) => { x.realOnline = x.online; if (st.bots[i]) x.online = true; });
   const prev = S;
   S = st;
   const g = st.game;
@@ -1752,12 +1763,15 @@ function onState(st) {
 }
 
 // ===== Đánh hộ (ẩn): bấm giữ 3 giây vào tiêu đề "Ván …" trên cùng để bật/tắt. Lần đầu cần mã của trang dạy đánh.
-// Bộ não lấy từ trang dạy đánh (cùng tên miền); chỉ dùng thông tin công khai. Nước đánh hộ được đánh dấu trong biên bản (b: 1).
-// Không đụng tới bỏ phiếu chia lại hay chọn chơi ván sau.
-const BOT_KEY = 'tlmb:bot', CK_KEY = 'tlmb:ck';
+// Bật thì ghi vào phòng (kèm trọng số thói quen) → máy nào trong bàn đang mở cũng đánh hộ được, kể cả khi máy anh tắt màn hình.
+// Máy chủ ghế đánh trước (1,5–4 giây); máy khác chỉ ra tay nếu sau 4 giây (+3 giây mỗi bậc) mà vẫn chưa ai đánh.
+// Tự chọn "Chơi ván sau". Bàn về phòng chờ thì tự tắt. Chỉ dùng thông tin công khai; nước đánh hộ ghi b: 1 trong biên bản.
+const CK_KEY = 'tlmb:ck';
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
-let botOn = lsGet(BOT_KEY) === '1', botW = null, botWorker = null, botBusy = null, botReq = 0;
+const botOnFor = (i) => !!(S && S.bots && S.bots[i]);
+let botWorker = null, botReq = 0;
+const botPending = new Map();
 async function botWeights(k) {
   const r = await fetch(new URL('../tlmb-coach/data/results.json', location.href) + '?' + Date.now(), { cache: 'no-store' });
   const box = await r.json();
@@ -1767,42 +1781,40 @@ async function botWeights(k) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(box.iv) }, key, b(box.ct));
   const res = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
   if (!res.bots) throw new Error('no bots');
-  return res.bots;
+  return { shared: res.bots.shared, personal: res.bots.personal };
 }
-async function botEnsure() {
-  if (!botW) {
-    const k = lsGet(CK_KEY);
-    if (!k) return false;
-    try { botW = await botWeights(k); } catch { botW = null; return false; }
-  }
+function botWorkerGet() {
   if (!botWorker) {
     botWorker = new Worker(new URL('./assist.mjs', location.href), { type: 'module' });
     botWorker.onmessage = (ev) => { const p = botPending.get(ev.data.id); if (p) { botPending.delete(ev.data.id); p(ev.data); } };
   }
-  return true;
+  return botWorker;
 }
-const botPending = new Map();
 async function botToggle() {
-  if (!botOn && !lsGet(CK_KEY)) { modal = 'botkey'; render(); return; }
-  botOn = !botOn; lsSet(BOT_KEY, botOn ? '1' : '0');
-  if (navigator.vibrate) navigator.vibrate(botOn ? [30, 60, 30] : 30);
-  if (botOn && !(await botEnsure())) { botOn = false; lsSet(BOT_KEY, '0'); showToast('Không mở được dữ liệu', true); }
-  render(); botTick();
+  if (!S || S.me < 0) return;
+  if (botOnFor(S.me)) { T.send({ type: 'setBot', on: false }); if (navigator.vibrate) navigator.vibrate(30); return; }
+  const k = lsGet(CK_KEY);
+  if (!k) { modal = 'botkey'; render(); return; }
+  let w;
+  try { w = await botWeights(k); } catch { showToast('Không mở được dữ liệu', true); return; }
+  T.send({ type: 'setBot', on: true, w });
+  if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
 }
 async function botSaveKey(raw) {
   const t = String(raw || '').trim(), m = t.match(/[#&?]k=([^&\s]+)/);
   const k = m ? decodeURIComponent(m[1]) : t;
   if (!k) return;
-  try { botW = await botWeights(k); } catch { showToast('Mã không đúng', true); return; }
-  lsSet(CK_KEY, k); modal = null; botOn = false; await botToggle();
+  try { await botWeights(k); } catch { showToast('Mã không đúng', true); return; }
+  lsSet(CK_KEY, k); modal = null; render(); await botToggle();
 }
-// Thông tin công khai của ván → dạng mà bộ não hiểu (giống bảng quyết định của trang dạy đánh)
-function botInput() {
-  const g = S.game, me = S.me, names = S.slots.map((x) => x.name);
-  const ordAll = (S.seatOrder || [0, 1, 2, 3]).filter((i) => g.active[i]);
+const moveCountOf = (st) => (st.log || []).filter((e) => e.g === st.gameNo && (e.kind === 'play' || e.kind === 'chop' || e.kind === 'pass')).length;
+// Thông tin công khai của ván, nhìn từ ghế x (V = góc nhìn của ghế x) → dạng mà bộ não hiểu (giống bảng quyết định của trang dạy đánh)
+function botInput(V, x, w) {
+  const g = V.game, names = V.slots.map((q) => q.name);
+  const ordAll = (V.seatOrder || [0, 1, 2, 3]).filter((i) => g.active[i]);
   const after = (p) => { const k = ordAll.indexOf(p), o = []; for (let i = 1; i < ordAll.length; i++) o.push(ordAll[(k + i) % ordAll.length]); return o; };
-  const srt = (a) => [...a].sort((x, y) => x - y);
-  const ev = (S.log || []).filter((e) => e.g === S.gameNo);
+  const srt = (a) => [...a].sort((p, q) => p - q);
+  const ev = (V.log || []).filter((e) => e.g === V.gameNo);
   let from = 0; ev.forEach((e, i) => { if (e.kind === 'start') from = i + 1; });
   const moves = ev.slice(from).filter((e) => e.kind === 'play' || e.kind === 'chop' || e.kind === 'pass');
   const cnt = [0, 1, 2, 3].map((i) => (g.active[i] ? 13 : 0)), seen = [];
@@ -1810,7 +1822,7 @@ function botInput() {
   const hist = moves.map((e, k) => {
     if (e.round !== round) { round = e.round; table = null; passed = new Set(); }
     const play = e.kind !== 'pass';
-    const h = { s: e.seat, k, ch: play ? 0 : -1, why: play ? (e.auto ? 'auto' : 'manual') : e.why || 'manual', forced: false, must: k === 0 && play ? e.cards[0] : null,
+    const h = { s: e.seat, k, ch: play ? 0 : -1, why: e.bot ? 'bot' : play ? (e.auto ? 'auto' : 'manual') : e.why || 'manual', forced: false, must: k === 0 && play ? e.cards[0] : null,
       lead: !table, tbl: table ? { c: table.c, by: table.by } : null, legal: play ? [srt(e.cards)] : [], np: ordAll.length, pub: srt(seen),
       opp: after(e.seat).map((o) => ({ s: o, n: cnt[o], out: passed.has(o) })), think: e.at != null && prevT != null ? e.at - prevT : null, p: names[e.seat] };
     prevT = e.at != null ? e.at : prevT;
@@ -1818,45 +1830,71 @@ function botInput() {
     else if (table) passed.add(e.seat);
     return h;
   });
-  const opp = after(me).map((o) => ({ s: o, n: g.counts[o], out: (g.passed || []).includes(o) }));
-  const seats = [me, ...opp.map((o) => o.s)];
+  const opp = after(x).map((o) => ({ s: o, n: g.counts[o], out: (g.passed || []).includes(o) }));
+  const seats = [x, ...opp.map((o) => o.s)];
   const quad = g.table && g.table.combo.type === 'quad';
-  const d = { k: hist.length, s: me, h: srt(g.hand), pub: srt(seen), opp, np: ordAll.length, lead: !g.table, tbl: g.table ? { c: srt(g.table.combo.cards), by: g.table.seat } : null,
+  const d = { k: hist.length, s: x, h: srt(g.hand), pub: srt(seen), opp, np: ordAll.length, lead: !g.table, tbl: g.table ? { c: srt(g.table.combo.cards), by: g.table.seat } : null,
     seats, played: seats.map((i) => !!(g.playedAny && g.playedAny[i])), chain: { qc: quad ? g.straightChain || 0 : 0, sc: quad ? 0 : g.straightChain || 0, list: [] }, opens: 0 };
-  const Wby = {}; for (const i of seats) Wby[i] = i === me ? botW.shared : botW.personal[names[i]] || botW.shared;
-  const cands = myMoves().map((m) => srt(m.cards));
+  const Wby = {}; for (const i of seats) Wby[i] = i === x ? w.shared : (w.personal && w.personal[names[i]]) || w.shared;
+  const cands = SE.getValidMoves(g.hand, { table: g.table && g.table.combo, mustInclude: g.mustInclude, mustInclude3S: g.mustInclude3S }).map((m) => srt(m.cards));
   if (g.table || !cands.length) cands.push(null);
   return { d, hist, Wby, cands };
 }
-let botDone = '';
-async function botTick() {
-  if (!botOn || !S || S.me < 0) return;
-  const g = S.game;
-  if (S.phase !== 'playing' || !g || g.vote || g.turn !== S.me || !g.active[S.me]) return;
-  const tag = `${S.gameNo}:${(S.log || []).length}:${g.round}`;
-  if (botBusy === tag || botDone === tag) return;
-  botBusy = tag;
-  const t0 = Date.now();
+// Bậc của máy này khi đánh hộ ghế x: 0 = chính chủ; máy khác xếp theo số ghế trong những người đang online
+function botRank(x) {
+  if (S.me === x) return 0;
+  const on = [0, 1, 2, 3].filter((i) => i !== x && S.slots[i].claimed && (S.slots[i].realOnline ?? S.slots[i].online));
+  const r = on.indexOf(S.me);
+  return r < 0 ? -1 : r + 1;
+}
+const botJobs = new Map(); // ghế → nhãn việc đang làm
+let botTimer = null;
+function botTick() {
+  if (!S || S.me < 0 || !S.bots) return;
+  for (const x of Object.keys(S.bots).map(Number)) botFor(x);
+  clearTimeout(botTimer); // không có thay đổi gì mà tới lượt ghế đánh hộ → nhìn lại sau 1 giây (máy khác có thể chưa ra tay)
+  if (Object.keys(S.bots).length) botTimer = setTimeout(botTick, 1000);
+}
+async function botFor(x) {
+  const rank = botRank(x);
+  if (rank < 0) return;
+  const g = S.game, bw = S.bots[x] && S.bots[x].w;
+  if (!bw) return;
+  // chọn "Chơi ván sau"
+  if (S.phase === 'roundEnd' && S.nextAsk && S.nextAsk.choice[x] !== true) {
+    const tag = `n${S.gameNo}`;
+    if (botJobs.get(x) === tag) return;
+    botJobs.set(x, tag);
+    await new Promise((ok) => setTimeout(ok, rank === 0 ? 800 + Math.random() * 1200 : 2500 + 2000 * rank));
+    if (S.phase === 'roundEnd' && S.nextAsk && S.nextAsk.choice[x] !== true && botOnFor(x)) (T.sendQuiet || T.send)({ type: 'bot', as: x, act: 'next' });
+    return;
+  }
+  if (S.phase !== 'playing' || !g || g.vote || g.turn !== x || !g.active[x]) return;
+  const k = moveCountOf(S), tag = `${S.gameNo}:${k}`;
+  if (botJobs.get(x) === tag) return;
+  const started = (g.turnExpiresAt || now() + E.TURN_MS) - E.TURN_MS; // lúc tới lượt
+  const startAt = rank === 0 ? started : started + 4000 + 3000 * (rank - 1); // máy khác chỉ ra tay khi chính chủ không đánh
+  if (now() < startAt) return; // chưa tới bậc mình — lần nhìn lại sau sẽ thử tiếp
+  botJobs.set(x, tag);
   try {
-    if (!(await botEnsure())) { botBusy = null; return; }
-    const inp = botInput();
+    const V = x === S.me ? S : T.peek && T.peek(x);
+    if (!V || !V.game || !V.game.hand) return;
+    const inp = botInput(V, x, bw);
     let cards;
     if (inp.cands.length === 1) cards = inp.cands[0];
     else {
-      const r = await new Promise((ok) => { const id = ++botReq; botPending.set(id, ok); botWorker.postMessage({ id, ...inp, K: 40, M: 256, seed: (Math.random() * 2 ** 31) | 0 }); });
+      const r = await new Promise((ok) => { const id = ++botReq; botPending.set(id, ok); botWorkerGet().postMessage({ id, ...inp, K: 40, M: 256, seed: (Math.random() * 2 ** 31) | 0 }); });
       if (r.error) throw new Error(r.error);
       cards = r.cards;
     }
-    // nghĩ như người: 1,5–4 giây kể từ lúc tới lượt, không sát giờ
-    const left = (g.turnExpiresAt || Infinity) - now();
-    const wait = Math.min(1500 + Math.random() * 2500 - (Date.now() - t0), left - 2500);
-    if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+    if (rank === 0) { // chính chủ: nghĩ như người, 1,5–4 giây kể từ lúc tới lượt, không sát giờ
+      const wait = Math.min(started + 1500 + Math.random() * 2500, (g.turnExpiresAt || Infinity) - 2500) - now();
+      if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+    }
     const g2 = S.game;
-    if (!botOn || S.phase !== 'playing' || !g2 || g2.turn !== S.me || `${S.gameNo}:${(S.log || []).length}:${g2.round}` !== tag) return; // anh đã tự đánh / bàn đã đổi
-    botDone = tag;
-    if (cards) sendAct('play', { type: 'play', cards, bot: 1 }); else sendAct('pass', { type: 'pass', bot: 1 });
-  } catch (e) { console.error('assist', e); }
-  finally { if (botBusy === tag) botBusy = null; }
+    if (!botOnFor(x) || S.phase !== 'playing' || !g2 || g2.turn !== x || moveCountOf(S) !== k) return; // đã có người đánh / bàn đã đổi
+    (T.sendQuiet || T.send)(cards ? { type: 'bot', as: x, act: 'play', cards, k } : { type: 'bot', as: x, act: 'pass', k });
+  } catch (e) { console.error('assist', e); botJobs.delete(x); }
 }
 { // bấm giữ 3 giây vào tiêu đề "Ván …"
   let t = null, x0 = 0, y0 = 0;
@@ -2350,7 +2388,7 @@ function header() {
     : `Ván ${S.gameNo}${S.phase === 'playing' && g.round ? ` <small>· vòng ${g.round}</small>` : ''}`;
   const dot = SIM ? '' : `<span class="dot ${connected ? '' : 'off'}"></span>`;
   return `<header data-p>
-    <div class="hd-title" data-p="a">${dot}<span>${title}</span>${botOn && me >= 0 ? '<span class="bt" aria-hidden="true">·</span>' : ''}</div>
+    <div class="hd-title" data-p="a">${dot}<span>${title}</span>${me >= 0 && botOnFor(me) ? '<span class="bt" aria-hidden="true">·</span>' : ''}</div>
     ${!SIM && !connected ? `<span class="pill warn">Mất mạng</span>` : ''}
     ${me >= 0 && g ? `<button class="ibtn" data-act="review" aria-label="Bài đã đánh">${icon('history')}</button>` : ''}
     ${me >= 0 ? `<button class="pill money ${tone(bal)}" data-act="ledger" data-p="a" aria-label="Bảng tiền">${icon('wallet')}${money(bal)}</button>` : ''}
@@ -2361,7 +2399,7 @@ function header() {
 function slotPicker() {
   const btns = S.slots.map((s, i) => {
     if (!s.claimed) return `<button class="who-btn free" data-act="claim" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub">Còn trống</div></button>`;
-    if (s.online) return `<button class="who-btn" disabled><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot"></span>Đang chơi ở máy khác</div></button>`;
+    if (s.online && s.realOnline !== false) return `<button class="who-btn" disabled><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot"></span>Đang chơi ở máy khác</div></button>`;
     return `<button class="who-btn" data-act="claimForce" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot off"></span>Offline · nhận lại</div></button>`;
   }).join('');
   return `<div class="ov" data-k="ov-slots"><div class="panel">
