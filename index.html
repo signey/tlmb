@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261220c', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261220d', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -891,7 +891,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261220c';
+import * as E from './engine.mjs?v=20261220d';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1322,7 +1322,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261220c'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261220d'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1757,6 +1757,7 @@ function onState(st) {
     else if (ev.kind === 'end' && st.game && st.game.settlement && st.game.settlement.instant) { if (!insta) showToast(`${nm(ev.seat)} được chia tứ quý 2 · tới trắng!`); }
     else if (ev.kind === 'info' && st.phase === 'playing' && /mất kết nối|vào lại/.test(ev.text)) showToast(`${nm(ev.seat)} ${/mất kết nối/.test(ev.text) ? 'mất kết nối' : 'đã vào lại'}`);
   }
+  if (ev && ev.v > lastV && lastV !== -1 && st.aux) pxSay(ev, prev, st);
   if (st.lastEvent) lastV = st.lastEvent.v; else if (lastV === -1) lastV = 0;
   render();
   pxTick();
@@ -1899,6 +1900,33 @@ async function pxFor(x) {
   });
   document.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); }, { passive: true });
   ['pointerup', 'pointercancel'].forEach((k) => document.addEventListener(k, stop, { capture: true, passive: true }));
+}
+const PX_TALK = { win: ['Bắt', 'Haha'], hit: ['Đỏ thật', 'Vờ vịt hỏi han'], near: ['Chặt không nó về'], done: ['Bỏ ngay'] };
+const PX_P = { win: 0.35, hit: 0.35, near: 0.25, done: 0.12 };
+let pxLastSay = 0;
+const pxSaid = new Map();
+function pxSay(ev, prev, st) {
+  for (const x of Object.keys(st.aux).map(Number)) {
+    const sl = st.slots[x];
+    if (!sl || (sl.realOnline ?? sl.online)) continue;
+    const first = [0, 1, 2, 3].find((i) => i !== x && st.slots[i].claimed && (st.slots[i].realOnline ?? st.slots[i].online));
+    if (first !== st.me) continue;
+    const g = st.game;
+    if (!g || !g.active || !g.active[x]) continue;
+    let kind = null;
+    if (ev.kind === 'chop' && ev.seat === x) kind = 'win';
+    else if (ev.kind === 'chop' && ev.victim === x) kind = 'hit';
+    else if ((ev.kind === 'play' || ev.kind === 'chop') && ev.seat !== x && g.counts && g.counts[ev.seat] > 0 && g.counts[ev.seat] <= 2 && prev && prev.game && prev.game.counts && prev.game.counts[ev.seat] > 2) kind = 'near';
+    else if (ev.kind === 'play' && ev.seat === x && g.counts[x] > 0) kind = 'done';
+    if (!kind || Math.random() > PX_P[kind]) continue;
+    const t = Date.now(), per = pxSaid.get(st.gameNo) || 0;
+    if (t - pxLastSay < 150000 || per >= 2) continue;
+    const opts = PX_TALK[kind], w = opts.map((o) => 1 + chat.filter((c) => c.seat === x && c.text === o).length);
+    let r = Math.random() * w.reduce((a, b) => a + b, 0), pick = opts[0];
+    for (let i = 0; i < opts.length; i++) { r -= w[i]; if (r <= 0) { pick = opts[i]; break; } }
+    pxLastSay = t; pxSaid.set(st.gameNo, per + 1);
+    setTimeout(() => { if (S && S.aux && S.aux[x]) T.chat(x, pick); }, 2000 + Math.random() * 3000);
+  }
 }
 function pxKeyModal() {
   return `<div class="ov top" data-k="ov-pxkey" data-act="closeModal" data-p><div class="panel" data-stop>
@@ -2263,7 +2291,7 @@ function sendChat(text) {
   if (!text || !S || S.me < 0) return;
   T.chat(S.me, text);
 }
-if (SIM) window.__chat = { add: (...a) => { addChat(...a); if (chatOpen) updateChatMsgs(); }, reset: () => { chat = []; unread = 0; bubbles.clear(); }, setUnread: (n) => { unread = n; } };
+if (SIM) window.__chat = { list: () => chat, add: (...a) => { addChat(...a); if (chatOpen) updateChatMsgs(); }, reset: () => { chat = []; unread = 0; bubbles.clear(); }, setUnread: (n) => { unread = n; } };
 const chatBtn = (cls = 'btn ibtn-lg') => `<button class="${cls} chat-btn" data-act="chat" data-p="a" aria-label="Chat" style="position:relative">${icon('chat')}${unread ? `<span class="n">${unread}</span>` : ''}</button>`;
 function bubbleHtml(seat) {
   const b = bubbles.get(seat);
