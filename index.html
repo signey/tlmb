@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261220d', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261221a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -886,12 +886,12 @@
 </head>
 <body>
 <div id="app"></div>
-<div class="rotate" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><b>Xoay dọc điện thoại để chơi</b><span>Ván vẫn tiếp tục, đồng hồ vẫn chạy</span></div>
+<div class="rotate" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg><b>Xoay dọc điện thoại để chơi</b><span>Đồng hồ vẫn chạy</span></div>
 <div id="chatLayer"></div>
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261220d';
+import * as E from './engine.mjs?v=20261221a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1322,7 +1322,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261220d'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261221a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1443,7 +1443,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   // Hiện ngay khi bấm, không đợi mạng: chỉ các thao tác cho cùng một kết quả dù RTDB có phải chạy lại.
   // "Sẵn sàng" thì không — lần bấm cuối sẽ xào bài; nếu phải chạy lại, bài chia sẽ khác bài đã hiện.
   const LOCAL = new Set(['play', 'pass', 'watch']);
-  const LOST = 'Mạng chập chờn — thao tác vừa rồi chưa gửi được, bấm lại nhé';
+  const LOST = 'Mạng yếu, thao tác chưa gửi được. Thử lại.';
   // expectV: lần gửi lại (xem dưới) — chỉ làm nếu phòng vẫn đúng phiên bản lúc bấm
   const run = (msg, quiet = false, expectV = null) => {
     let result = { ok: true }, lastV = null;
@@ -1753,7 +1753,7 @@ function onState(st) {
   if (ev && ev.v > lastV && lastV !== -1) {
     const nm = (i) => (st.slots[i] ? st.slots[i].name : '');
     if (ev.kind === 'chop' && isQuadPlay(ev.cards)) { const e2 = ev; requestAnimationFrame(() => chopFx(e2)); }
-    else if (ev.kind === 'chop') showToast(`${nm(ev.seat)} chặt ${nm(ev.victim)} · ${formatMoney(ev.amount).replace('+', '')}${/ăn luôn/.test(ev.text) ? ' · ăn đè' : ''}`)
+    else if (ev.kind === 'chop') showToast(`${nm(ev.seat)} chặt ${nm(ev.victim)} · ${formatMoney(ev.amount).replace('+', '')}${/ăn đè|ăn luôn/.test(ev.text) ? ' · ăn đè' : ''}`)
     else if (ev.kind === 'end' && st.game && st.game.settlement && st.game.settlement.instant) { if (!insta) showToast(`${nm(ev.seat)} được chia tứ quý 2 · tới trắng!`); }
     else if (ev.kind === 'info' && st.phase === 'playing' && /mất kết nối|vào lại/.test(ev.text)) showToast(`${nm(ev.seat)} ${/mất kết nối/.test(ev.text) ? 'mất kết nối' : 'đã vào lại'}`);
   }
@@ -1954,9 +1954,9 @@ function reloadFresh() {
 function updateHtml() {
   return `<div class="ov top" data-k="ov-update" style="z-index:40"><div class="panel" style="text-align:center;max-width:340px">
     <h2>Đã có bản mới</h2>
-    <p class="subt">Có người trong phòng đang dùng bản mới hơn. Máy này cần tải lại để chơi tiếp cùng mọi người.</p>
+    <p class="subt">Phòng đang dùng bản mới hơn. Tải lại để chơi tiếp.</p>
     <div class="row" style="margin-top:16px"><button class="btn primary wide" data-act="reloadFresh">Tải lại ngay</button></div>
-    ${autoReload ? '<p class="cap">Đang tự tải lại…</p>' : '<p class="cap">Nếu vẫn thấy thông báo này: đóng hẳn tab rồi mở lại link.</p>'}
+    ${autoReload ? '<p class="cap">Đang tự tải lại…</p>' : '<p class="cap">Vẫn thấy thông báo này? Đóng tab rồi mở lại link.</p>'}
   </div></div>`;
 }
 
@@ -2012,7 +2012,7 @@ async function exportGames() {
 const isQuadPlay = (cs) => !!cs && (cs.length === 4 || cs.length === 8) && cs.slice(0, 4).every((c) => c >> 2 === cs[0] >> 2);
 function chopFx(ev) {
   const nm = (i) => (S.slots[i] ? S.slots[i].name : '');
-  const text = `${esc(nm(ev.seat))} chặt ${esc(nm(ev.victim))} · ${moneyAbs(ev.amount)}${/ăn luôn/.test(ev.text) ? ' · ăn đè' : ''}`;
+  const text = `${esc(nm(ev.seat))} chặt ${esc(nm(ev.victim))} · ${moneyAbs(ev.amount)}${/ăn đè|ăn luôn/.test(ev.text) ? ' · ăn đè' : ''}`;
   if (reduceMotion() || !Element.prototype.animate) { showToast(`Trả giá · ${nm(ev.seat)} chặt ${nm(ev.victim)} · ${moneyAbs(ev.amount)}`); return; }
   buzz([40, 30, 110]);
   const layer = document.createElement('div'); layer.className = 'chop-fx'; document.body.appendChild(layer);
@@ -2313,7 +2313,7 @@ function chatMsgsHtml() {
     const showName = !me && (gap || prev.seat !== m.seat);
     const first = gap || prev.seat !== m.seat; // tin đầu của một chuỗi cùng người → cách xa hơn
     return `${gap ? `<div class="day" data-k="d${m.at}">${hhmm(m.at)}</div>` : ''}<div class="msg s${m.seat} ${me ? 'me' : ''} ${first ? 'first' : ''}" data-k="m${m.at}.${m.seat}">${showName ? `<div class="who">${esc(seatName(m.seat))}</div>` : ''}<div class="tx ${m.emo ? 'emo' : ''}">${esc(m.text)}</div></div>`;
-  }).join('') || '<p class="cap">Chưa có tin nào. Bấm một câu ở trên hoặc gõ tin nhắn.</p>';
+  }).join('') || '<p class="cap">Chưa có tin nhắn.</p>';
 }
 // Dòng trạng thái ván: biết tới lượt mình mà không phải rời khung chat
 function chatStatusHtml() {
@@ -2420,12 +2420,12 @@ function header() {
 function slotPicker() {
   const btns = S.slots.map((s, i) => {
     if (!s.claimed) return `<button class="who-btn free" data-act="claim" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub">Còn trống</div></button>`;
-    if (s.online && s.realOnline !== false) return `<button class="who-btn" disabled><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot"></span>Đang chơi ở máy khác</div></button>`;
+    if (s.online && s.realOnline !== false) return `<button class="who-btn" disabled><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot"></span>Đang dùng ở máy khác</div></button>`;
     return `<button class="who-btn" data-act="claimForce" data-i="${i}"><div class="nm">${esc(s.name)}</div><div class="sub"><span class="dot off"></span>Offline · nhận lại</div></button>`;
   }).join('');
   return `<div class="ov" data-k="ov-slots"><div class="panel">
     <h2>Bạn là ai?</h2>
-    <p class="subt">Máy này sẽ nhớ, lần sau mở link là vào thẳng.</p>
+    <p class="subt">Máy này sẽ nhớ lựa chọn.</p>
     <div class="who-grid" style="margin-top:14px">${btns}</div>
   </div></div>`;
 }
@@ -2485,10 +2485,10 @@ function lobby() {
   const waiting = seats.filter((i) => i !== S.me && state(i) === 'w').map((i) => esc(S.slots[i].name));
   const offline = !SIM && !connected;
   const status = offline ? 'Đang kết nối lại…'
-    : counting ? `Chia bài sau ${secHtml()} · ${waiting.length ? 'ai chưa chọn sẽ nghỉ' : 'người khác vẫn kịp vào'}`
+    : counting ? `Chia bài sau ${secHtml()} · ${waiting.length ? 'ai chưa chọn sẽ nghỉ' : 'chờ người vào thêm'}`
     : nOn < 2 ? 'Chờ thêm người vào phòng'
     : mine === 'w' ? 'Chọn <b>Chơi</b> hoặc <b>Không chơi</b>'
-    : mine === 'n' ? 'Bạn nghỉ ván này · đổi ý được tới lúc chia bài'
+    : mine === 'n' ? 'Bạn nghỉ ván này · đổi được trước khi chia'
     : nPlay < 2 ? 'Cần thêm một người chọn Chơi'
     : waiting.length ? `Chờ <b>${waiting.join(', ')}</b> chọn` : 'Đang chia bài…';
   const busy = pending === 'ready' || pending === 'watch';
@@ -2650,7 +2650,7 @@ function board() {
   let sugg = selected.size ? `<button class="chip x" data-act="clear" aria-label="Bỏ chọn">${icon('close')}</button>` : '';
   if (myTurn && !g.paused && moves.length) {
     if (vote) sugg += '';
-    else if (!filtered.length) sugg += `<span class="chip" style="opacity:.7">Không có bộ nào chứa các lá đã chọn</span>`;
+    else if (!filtered.length) sugg += `<span class="chip" style="opacity:.7">Không có bộ hợp lệ với các lá đã chọn</span>`;
     else sugg += filtered.slice(0, 40).map((m) => {
       const on = exact && exact.cards.join() === m.cards.join();
       return `<button class="chip ${on ? 'on' : ''}" data-act="pick" data-k="${m.cards.join(',')}" data-cards="${m.cards.join(',')}">${COMBO_NAMES[m.type] ? `<span class="k">${COMBO_NAMES[m.type]}</span>` : ''}${m.cards.map(cardText).join(' ')}</button>`;
@@ -2686,13 +2686,13 @@ function watchCard() {
   const iWatch = !!S.slots[S.me].watch;
   if (iWatch && ASK_FLOW) return `<div class="watchcard"><div class="t1">${icon('eye')}Bạn nghỉ ván này</div>
     <div class="t2">Không thấy bài người khác · không tính tiền · vẫn chat được</div>
-    <div class="t2">Hết ván sẽ hỏi bạn có chơi ván sau không</div></div>`;
+    <div class="t2">Hết ván sẽ hỏi chơi ván sau</div></div>`;
   if (iWatch) return `<div class="watchcard"><div class="t1">${icon('eye')}Bạn đang xem ván này</div>
     <div class="t2">Không thấy bài người khác · không tính tiền · vẫn chat được</div>
     <button class="btn join" data-act="watchOff">Vào chơi từ ván sau</button></div>`;
   return `<div class="watchcard queued"><div class="t1">✓ Bạn sẽ vào chơi từ ván sau</div>
-    <div class="t2">Ván này đang chơi dở, chờ hết ván nhé</div>
-    <button class="btn" data-act="watchOn">Thôi, tiếp tục xem</button></div>`;
+    <div class="t2">Ván đang diễn ra, chờ hết ván</div>
+    <button class="btn" data-act="watchOn">Tiếp tục xem</button></div>`;
 }
 
 // Hết ván: thanh kết quả gọn ở đáy để cả bàn vẫn xem được bài vừa lật. "Chi tiết" mở bảng đầy đủ.
@@ -2818,8 +2818,8 @@ function seatNets(st, chops) {
   return net;
 }
 const winWord = (st) => (st && st.instant ? 'tới trắng' : 'về Nhất'); // tới trắng = được chia tứ quý 2, thắng ngay
-const resultLine = (st) => (st.winner == null ? 'Ván hòa · cả bàn kẹt 2, không ai trả tiền bài'
-  : st.instant ? `<b>★ ${esc(seatName(st.winner))}</b> được chia tứ quý 2 · tới trắng, mỗi người thua 13 lá` : `<b>★ ${esc(seatName(st.winner))}</b> về Nhất`);
+const resultLine = (st) => (st.winner == null ? 'Ván hòa · cả bàn kẹt 2'
+  : st.instant ? `<b>★ ${esc(seatName(st.winner))}</b> tới trắng (tứ quý 2) · mỗi người thua 13 lá` : `<b>★ ${esc(seatName(st.winner))}</b> về Nhất`);
 
 // Hết ván: bấm vào ô người chơi → xem bài còn lại của họ cỡ to + vì sao mất/được tiền
 let peekSeat = -1;
@@ -2836,7 +2836,7 @@ function peekModal() {
 }
 
 const missBox = (ms) => (ms ? `<div class="missbox"><div class="mini-cards">${(ms.twos || []).map((c) => cardHtml(c)).join('')}</div>
-  <p>😱 Ghế <b>${esc(seatName(ms.seat))}</b> nghỉ ván này nhưng có <b>tứ quý 2</b>: ${ms.seat === S.me ? 'bạn' : esc(seatName(ms.seat))} mà chơi thì đã tới trắng, ăn <b>${moneyAbs(ms.gain)}</b>.</p></div>` : '');
+  <p>😱 Ghế <b>${esc(seatName(ms.seat))}</b> nghỉ ván này nhưng có <b>tứ quý 2</b>. Nếu chơi đã tới trắng, ăn <b>${moneyAbs(ms.gain)}</b>.</p></div>` : '');
 // Người nghỉ đúng ván ghế mình có tứ quý 2 (lúc đó không có mặt): báo một lần khi vào lại, bấm "Đành vậy" là thôi.
 let missAcked = -1; // đã bấm ở máy này (chờ máy chủ xoá) → không hiện lại
 function missNotice() {
@@ -2850,7 +2850,7 @@ function missNoticeHtml() {
   return `<div class="ov top" data-k="ov-miss" data-p><div class="panel" data-stop style="text-align:center">
     <div class="cry">😭</div>
     <h2>Lúc bạn nghỉ…</h2>
-    <p class="subt">${q.length > 1 ? `${q.length} lần ghế` : 'Ghế'} của bạn được chia <b>tứ quý 2</b>. Vào chơi là tới trắng.</p>
+    <p class="subt">${q.length > 1 ? `${q.length} lần ghế` : 'Ghế'} của bạn có <b>tứ quý 2</b>, nếu chơi đã tới trắng.</p>
     <div class="misslist">${q.map((x) => `<div class="row"><span>Ván ${x.no}</span><b>bỏ lỡ ${moneyAbs(x.gain)}</b></div>`).join('')}</div>
     ${q.length > 1 ? `<p class="cap">Tổng cộng bỏ lỡ <b style="color:#9fd8ff">${moneyAbs(tot)}</b></p>` : ''}
     <div class="foot"><button class="btn primary" data-act="ackMiss" style="flex:1">Đành vậy</button></div>
@@ -2950,7 +2950,7 @@ function reviewModal() {
   const list = [...rounds.keys()].sort((a, b) => b - a).map((r) => {
     const rows = rounds.get(r).map((e) => {
       const nm = `<span class="nm">${esc(seatName(e.seat))}</span>`;
-      if (e.kind === 'pass') return `<div class="rv">${nm}<span class="pass">${/kẹt 2/.test(e.text) ? 'kẹt 2, nhường mở vòng' : /offline/.test(e.text) ? 'offline, bỏ lượt' : /hết giờ/.test(e.text) ? 'bỏ lượt (hết giờ)' : /không có bài/.test(e.text) ? 'bỏ lượt (không có bài)' : 'bỏ lượt'}</span></div>`;
+      if (e.kind === 'pass') return `<div class="rv">${nm}<span class="pass">${/kẹt 2/.test(e.text) ? 'kẹt 2, nhường mở vòng' : /offline|mất kết nối/.test(e.text) ? 'mất kết nối, bỏ lượt' : /hết giờ/.test(e.text) ? 'bỏ lượt (hết giờ)' : /không có bài/.test(e.text) ? 'bỏ lượt (không có bài)' : 'bỏ lượt'}</span></div>`;
       const cards = (e.cards || []).map((c) => cardHtml(c)).join('');
       const extra = e.kind === 'chop' ? `<div class="chopx">chặt ${esc(seatName(e.victim))} · ${moneyAbs(e.amount)}</div>` : e.auto ? '<div class="chopx" style="color:var(--muted)">hết giờ, tự đánh</div>' : '';
       return `<div class="rv">${nm}<div><div class="mini-cards">${cards}</div>${extra}</div></div>`;
@@ -2982,18 +2982,18 @@ function ledgerModal() {
     latest = `<h3>Ván ${last.no} · gần nhất</h3>${last.settlement ? `<p class="subt" style="margin:0">${resultLine(last.settlement)}</p>` : ''}
       ${last.settlement ? settlementList(last.settlement, last.chops, last.active, `L${last.no}`, clownOf(last)) : ''}
       ${clownOf(last) != null ? `<p class="cap" style="text-align:left;margin:6px 0 0">🤡 ${esc(seatName(last.voteBy))} chọn không chia lại mà vẫn thua</p>` : ''}
-      ${last.miss ? `<p class="cap" style="text-align:left;margin:6px 0 0">😭 ${esc(seatName(last.miss[0]))} nghỉ đúng ván ghế mình có tứ quý 2 · bỏ lỡ ${moneyAbs(last.miss[1])}</p>` : ''}
+      ${last.miss ? `<p class="cap" style="text-align:left;margin:6px 0 0">😭 ${esc(seatName(last.miss[0]))} bỏ lỡ tới trắng · ${moneyAbs(last.miss[1])}</p>` : ''}
       <button class="disc ${lopen ? 'open' : ''}" data-act="toggleRow" data-k="${lk}" data-open="${lopen ? 1 : 0}"><span>Nhật ký ván ${last.no} · ${ev.length} nước</span><span class="chev">${icon('chev')}</span></button>
       ${lopen ? `<div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>` : ''}`;
   }
   const older = H.slice(0, -1).reverse();
   const cell = (v) => `<span class="${tone(v)}">${money(v)}</span>`;
-  const legend = [older.some((h) => clownOf(h) != null) ? '🤡 = tự bấm “Không chia” mà vẫn thua' : '', older.some((h) => h.miss) ? '😭 = nghỉ đúng ván ghế mình có tứ quý 2' : ''].filter(Boolean).join('<br>');
+  const legend = [older.some((h) => clownOf(h) != null) ? '🤡 = chọn không chia mà vẫn thua' : '', older.some((h) => h.miss) ? '😭 = nghỉ đúng ván có tứ quý 2' : ''].filter(Boolean).join('<br>');
   const olderHtml = older.length ? `<h3>Các ván trước</h3>${legend ? `<p class="cap" style="text-align:left;margin:-4px 0 8px">${legend}</p>` : ''}
     <table class="money"><tr><th>Ván</th>${S.slots.map((s) => `<th>${esc(s.name)}</th>`).join('')}</tr>
     ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? `<td class="mini">${h.miss && h.miss[0] === i ? `<span class="clown" title="Bỏ lỡ tới trắng ${moneyAbs(h.miss[1])}">😭</span>` : ''}nghỉ</td>` : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${clownOf(h) === i ? '<span class="clown" title="Không chia lại mà vẫn thua">🤡</span>' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
     </table>` : '';
-  const live = S.phase === 'playing' ? `<p class="cap" style="text-align:left">Ván ${S.gameNo} đang chơi: tiền chặt đã cộng, tiền bài cộng khi hết ván.</p>` : '';
+  const live = S.phase === 'playing' ? `<p class="cap" style="text-align:left">Ván ${S.gameNo}: đã cộng tiền chặt, tiền bài cộng khi hết ván.</p>` : '';
   return `<div class="ov top" data-k="ov-ledger" data-act="closeModal" data-p><div class="panel" data-stop data-p>
     <div class="phead sticky"><h2>Bảng tiền</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     <div class="totals">${totals}</div>
@@ -3022,7 +3022,7 @@ function rulesSheet() {
   return `<div class="ov top sheet" data-k="ov-rules" data-act="closeModal"><div class="panel" data-stop>
     <div class="phead sticky"><h2>Luật chơi</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     <ul class="rules">
-      <li><b>Đi trước:</b> người về Nhất ván trước. Ván đầu (hoặc người đó vắng): ai có 3♠ — 3♠ nằm ở phần bị bỏ thì 3♣, 3♦, 3♥, 4♠… Nước đầu phải có lá đó.</li>
+      <li><b>Đi trước:</b> người về Nhất ván trước. Ván đầu hoặc người đó vắng: ai có lá nhỏ nhất (3♠, rồi 3♣, 3♦…) đi trước, nước đầu phải có lá đó.</li>
       <li><b>Chặn bài:</b> cùng loại, cùng chất, lớn hơn. 2 chặn mọi lá; đôi 2 (cọc cạch được) chặn mọi đôi, hai đôi 2 thì đôi có 2♥ thắng; sám 2 chặn mọi sám.</li>
       <li><b>Chặt 2:</b> tứ quý chặt 2 lẻ (2 đen 5 cây, 2 đỏ 10 cây); 2 tứ quý chặt đôi 2. Tứ quý chặt đè tứ quý: gấp đôi lần trước.</li>
       <li><b>Chặt sảnh, sám:</b> người bị chặn mất số cây cộng dồn trong vòng: 3 → 6 → 9… (sảnh 4 lá: 4 → 8 → 12…).</li>
@@ -3032,8 +3032,8 @@ function rulesSheet() {
       <li><b>Báo tới lượt:</b> bàn chuyển đỏ, rung và kêu "ting"; còn 5 giây thì nhắc lần nữa. Tắt âm hoặc bật báo khi ở app khác trong menu ⋯.</li>
       <li><b>Thời gian:</b> 20 giây mỗi lượt. Không có bài chặn thì tự bỏ sau 10 giây. Offline vẫn tính giờ, hết giờ là bỏ lượt.</li>
       <li><b>Chỗ ngồi:</b> bốc ngẫu nhiên ở ván đầu mỗi phiên, sau đó cứ ${E.SEAT_GAMES} ván bốc lại một lần (có thể trùng chỗ cũ). Lượt đi theo chỗ ngồi: người bên phải đánh tiếp.</li>
-      <li><b>Chơi / Không chơi:</b> ở phòng chờ và lúc hết ván, mỗi người chọn Chơi hoặc Không chơi (đổi ý được). Đủ 2 người chọn Chơi thì đếm 10 giây rồi chia; ai cũng chọn xong thì chia luôn; ai chưa chọn thì nghỉ ván đó. Người nghỉ không thấy bài người khác, không tính tiền, vẫn chat được.</li>
-      <li><b>Thiếu người:</b> vẫn chia 4 phần, phần người vắng bị bỏ. Có người vào hoặc rời thì cả nhóm bấm lại.</li>
+      <li><b>Chơi / Không chơi:</b> chọn ở phòng chờ và lúc hết ván, đổi ý được. Phòng chờ: đủ 2 người chọn Chơi thì đếm 10 giây rồi chia, đủ cả 4 người thì chia ngay. Hết ván: ai cũng chọn xong thì chia ngay. Ai chưa chọn thì nghỉ; người nghỉ không thấy bài, không tính tiền, vẫn chat được.</li>
+      <li><b>Thiếu người:</b> vẫn chia 4 phần, phần của ghế trống bị bỏ.</li>
     </ul>
   </div></div>`;
 }
@@ -3115,7 +3115,7 @@ document.addEventListener('click', (e) => {
   switch (el.dataset.act) {
     case 'claim':
     case 'claimForce': {
-      if (el.dataset.act === 'claimForce' && !confirm(`Nhận lại "${S.slots[i].name}" trên máy này? Chỉ làm khi đó đúng là bạn.`)) return;
+      if (el.dataset.act === 'claimForce' && !confirm(`Nhận lại ghế "${S.slots[i].name}" trên máy này? Chỉ chọn nếu đúng là bạn.`)) return;
       T.send({ type: 'claim', seat: i, force: el.dataset.act === 'claimForce' });
       break;
     }
@@ -3123,7 +3123,7 @@ document.addEventListener('click', (e) => {
     case 'watchOn': if (S.phase === 'lobby' && S.lobbyAsk && S.lobbyAsk.choice[S.me] === false) break; sendAct('watch', { type: 'watch', on: true }); if (S.phase !== 'lobby') showToast('Ván sau bạn chỉ xem · bấm "Vào chơi" để chơi lại'); break;
     case 'watchOff': sendAct('watch', { type: 'watch', on: false }); break;
     case 'unready': sendAct('ready', { type: 'ready', on: false }); break;
-    case 'release': if (confirm('Rời slot này để chọn người khác?')) { modal = null; T.send({ type: 'release' }); } break;
+    case 'release': if (confirm('Rời ghế này để chọn người khác?')) { modal = null; T.send({ type: 'release' }); } break;
     case 'simready': T.sim.allReady(); break;
     case 'pick': selected = new Set(el.dataset.cards.split(',').map(Number)); render(); break;
     case 'clear': selected.clear(); render(); break;
@@ -3171,7 +3171,7 @@ document.addEventListener('click', (e) => {
       // Phiên mới = phòng mới với bảng tiền riêng; phiên hiện tại giữ nguyên, quay lại bằng link cũ.
       const d = new Date(now() + 7 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
       const id = `tlmb-${d}-${Math.random().toString(36).slice(2, 6)}`;
-      if (!confirm(`Mở phiên mới "${id}" với bảng tiền riêng?\n\nPhiên hiện tại không bị xoá. Gửi link mới cho cả 4 người để vào cùng phiên.`)) break;
+      if (!confirm(`Mở phiên mới "${id}" với bảng tiền riêng?\n\nPhiên hiện tại vẫn được giữ. Gửi link mới cho cả nhóm.`)) break;
       const u = new URL(location.href);
       u.searchParams.set('room', id);
       location.href = u.toString();

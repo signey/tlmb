@@ -68,29 +68,29 @@ export function seededRng(seed) {
 export const COMBO_NAMES = { single: '', pair: 'Đôi', triple: 'Sám cô', quad: 'Tứ quý', straight: 'Sảnh', doubleQuad: '2 tứ quý' };
 
 export const ERRORS = {
-  NOT_IN_HAND: 'Bài không có trên tay',
-  INVALID_COMBO: 'Không phải bộ hợp lệ',
-  MUST_INCLUDE_3S: 'Nước đầu phải có lá nhỏ nhất (thường là 3♠)',
+  NOT_IN_HAND: 'Lá này không có trên tay',
+  INVALID_COMBO: 'Bộ bài không hợp lệ',
+  MUST_INCLUDE_3S: 'Nước đầu phải có lá nhỏ nhất',
   CANNOT_BEAT: 'Không chặn được bài trên bàn',
-  FINISH_WITH_TWO: 'Không được về bằng 2 (thối 2)',
+  FINISH_WITH_TWO: 'Không được về bằng 2',
   NOT_YOUR_TURN: 'Chưa tới lượt bạn',
   PAUSED: 'Ván đang tạm dừng',
-  MUST_LEAD: 'Bạn đang mở vòng, không được bỏ lượt',
+  MUST_LEAD: 'Đang mở vòng, không được bỏ lượt',
   NOT_PLAYING: 'Chưa vào ván',
-  SLOT_TAKEN: 'Slot đã có người nhận',
-  SLOT_IN_USE: 'Slot đang online ở máy khác',
-  NOT_READY: 'Cần ít nhất 2 người online',
-  NOT_SEATED: 'Bạn chưa chọn slot',
-  OUTDATED: 'App vừa được cập nhật — cần tải lại trang',
-  NOT_ALL_READY: 'Cần mọi người đang có mặt cùng bấm bắt đầu',
-  VOTING: 'Đang chờ cả bàn chọn có chia lại không',
-  NO_VOTE: 'Đã qua lúc chọn chia lại',
+  SLOT_TAKEN: 'Ghế đã có người',
+  SLOT_IN_USE: 'Ghế đang dùng ở máy khác',
+  NOT_READY: 'Cần ít nhất 2 người',
+  NOT_SEATED: 'Bạn chưa chọn ghế',
+  OUTDATED: 'Đã có bản mới, tải lại trang để chơi tiếp',
+  NOT_ALL_READY: 'Cần mọi người có mặt cùng sẵn sàng',
+  VOTING: 'Đang chờ cả bàn chọn chia lại',
+  NO_VOTE: 'Đã hết giờ chọn chia lại',
   NOT_VOTER: 'Bạn không chơi ván này',
-  VOTED: 'Bạn đã chọn rồi, không đổi được',
+  VOTED: 'Đã chọn, không đổi được',
   VOTE_OVER: 'Hết giờ chọn · không chia lại',
-  NO_ASK: 'Đã qua lúc chọn chơi ván sau',
+  NO_ASK: 'Đã hết giờ chọn ván sau',
   ASK_OVER: 'Hết giờ chọn',
-  ASKING: 'Đang chờ mọi người chọn chơi ván sau',
+  ASKING: 'Đang chờ mọi người chọn ván sau',
   NOT_LOBBY: 'Chỉ chọn được ở phòng chờ',
   UNKNOWN: 'Lệnh không rõ',
 };
@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261220d';
+export const APP_V = '20261221a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -556,7 +556,7 @@ export class RoomStateMachine {
       if (this.aux && this.aux[seat]) { this.bump(); return; }
       this.bump(online
         ? { kind: 'info', seat, text: `${sl.name} đã vào lại` }
-        : { kind: 'info', seat, text: `${sl.name} mất kết nối — vẫn tính giờ, hết giờ sẽ bỏ lượt` });
+        : { kind: 'info', seat, text: `${sl.name} mất kết nối · hết giờ sẽ tự bỏ lượt` });
       return;
     }
     this.bump();
@@ -705,7 +705,7 @@ export class RoomStateMachine {
       voteEnd: null, // { by, at } — vừa chọn xong, không chia lại (by = người chọn không; null = hết giờ)
     };
     this.phase = 'playing';
-    if (reseated) this.bump({ kind: 'seat', text: `Bốc chỗ ngồi mới (${SEAT_GAMES} ván): ${this.order().map((i) => this.name(i)).join(' → ')}` });
+    if (reseated) this.bump({ kind: 'seat', text: `Đổi chỗ ngồi: ${this.order().map((i) => this.name(i)).join(' → ')}` });
     const absent = [0, 1, 2, 3].filter((i) => !active[i]).map((i) => this.name(i));
     // Tới trắng: ai được chia đủ tứ quý 2 thắng ngay, ván kết thúc không cần đánh
     const quad2 = hands.findIndex((h, i) => active[i] && h.filter(isTwo).length === 4);
@@ -848,8 +848,8 @@ export class RoomStateMachine {
       ? `${this.name(seat)}${auto ? ' (hết giờ, tự đánh)' : ''}: ${comboLabel(combo)}`
       : chop.kind === 'two'
         ? `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} (${formatMoney(chop.amount)})`
-        : `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} — ${this.name(chop.victim)} mất ${chop.units} cây (${formatMoney(chop.amount).replace('+', '')})`;
-    const fullText = takenUnits ? `${text}; ${this.name(seat)} ăn luôn ${takenUnits} cây của các lần chặt trước` : text;
+        : `${this.name(seat)} chặt ${chop.label} của ${this.name(chop.victim)} bằng ${comboLabel(combo)} · ${this.name(chop.victim)} mất ${chop.units} cây (${formatMoney(chop.amount).replace('+', '')})`;
+    const fullText = takenUnits ? `${text} · ăn đè ${takenUnits} cây` : text;
     const ev = { kind: chop ? 'chop' : 'play', seat, text: fullText, round, cards: combo.cards, auto: !!auto, amount: chop ? chop.amount : 0, victim: chop ? chop.victim : null, at: now, ...(x ? { x: 1 } : {}) };
     if (g.hands[seat].length === 0) {
       this.bump(ev);
@@ -864,14 +864,14 @@ export class RoomStateMachine {
     const bad = this.guard(seat);
     if (bad) return bad;
     const g = this.game;
-    const why = reason === 'offline' ? ' (offline, hết giờ)' : reason === 'timeout' ? ' (hết giờ)' : reason === 'auto' ? ' (không có bài)' : '';
+    const why = reason === 'offline' ? ' (mất kết nối)' : reason === 'timeout' ? ' (hết giờ)' : reason === 'auto' ? ' (không có bài)' : '';
     if (!g.table) {
       // mở vòng: chỉ được nhường khi thật sự không có nước hợp lệ (chỉ còn 2 lẻ), hoặc đang offline mà hết giờ
       if (reason !== 'offline' && this.movesFor(seat).length) return this.err('MUST_LEAD');
       g.openPasses++;
       g.mustInclude = null; // lá bắt buộc nằm trên tay người nhường → người kế tiếp mở tự do
       g.mustInclude3S = false;
-      this.bump({ kind: 'pass', seat, round: g.round || 1, at: now, why: reason === 'offline' ? 'offline' : 'stuck', ...(x ? { x: 1 } : {}), text: reason === 'offline' ? `${this.name(seat)} offline, hết giờ — nhường quyền mở vòng` : `${this.name(seat)} kẹt 2, nhường quyền mở vòng` });
+      this.bump({ kind: 'pass', seat, round: g.round || 1, at: now, why: reason === 'offline' ? 'offline' : 'stuck', ...(x ? { x: 1 } : {}), text: reason === 'offline' ? `${this.name(seat)} mất kết nối, nhường mở vòng` : `${this.name(seat)} kẹt 2, nhường mở vòng` });
       if (g.openPasses >= this.activeCount()) return this.finish(null, now);
       g.turn = this.nextActive(seat);
       g.lastSeat = g.turn;
@@ -925,7 +925,7 @@ export class RoomStateMachine {
     const ms = g.missed || null;
     this.history.push({ no: this.gameNo, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops, voteBy: g.voteEnd ? g.voteEnd.by : null, miss: ms ? [ms.seat, ms.gain] : null });
     if (ms) {
-      this.bump({ kind: 'miss', seat: ms.seat, text: `😱 Ghế ${this.name(ms.seat)} có tứ quý 2: ${this.name(ms.seat)} mà chơi thì đã tới trắng, ăn ${formatMoney(ms.gain)}` });
+      this.bump({ kind: 'miss', seat: ms.seat, text: `😱 Ghế ${this.name(ms.seat)} có tứ quý 2 · bỏ lỡ tới trắng ${formatMoney(ms.gain).replace('+', '')}` });
       if (!this.slots[ms.seat].online) { // không có mặt lúc hết ván → báo khi vào lại (có mặt thì đã thấy tận mắt)
         this.missQ[ms.seat].push({ no: this.gameNo, gain: ms.gain });
         if (this.missQ[ms.seat].length > 10) this.missQ[ms.seat].splice(0, this.missQ[ms.seat].length - 10);
@@ -1025,7 +1025,7 @@ export class RoomStateMachine {
       this.phase = 'lobby';
       this.aux = {};
       this.lobbyUpdate(now);
-      this.bump({ kind: 'info', text: 'Chưa đủ người chơi ván sau · về phòng chờ' });
+      this.bump({ kind: 'info', text: 'Không đủ người · về phòng chờ' });
       return { ok: true };
     }
     seats.forEach((i) => { this.slots[i].watch = !players.includes(i); });
