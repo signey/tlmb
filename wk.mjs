@@ -1,10 +1,22 @@
 import { determinize, stateFor } from '../tlmb-coach/play/src/grade-core.mjs';
-import { applyN, movesAt } from '../tlmb-coach/play/src/sim/solver.mjs';
+import { applyN, movesAt, makeStateN } from '../tlmb-coach/play/src/sim/solver.mjs';
 import { rng, playout2 } from '../tlmb-coach/play/src/sim/rollout.mjs';
 
 const key = (c) => (c ? [...c].sort((a, b) => a - b).join('.') : 'pass');
 
+function handEv({ hand, np, turn, W, K, seed }) {
+  const r = rng(seed), pool = [...Array(52).keys()].filter((c) => !hand.includes(c));
+  let tot = 0;
+  for (let k = 0; k < K; k++) {
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const hs = [hand]; for (let o = 1; o < np; o++) hs.push(pool.slice((o - 1) * 13, o * 13));
+    tot += playout2(makeStateN(hs, { turn, played: 0 }), W, rng(Math.floor(r() * 2 ** 31)), { selfIdx: 0, seen: new Uint8Array(52), oppMode: 'hybrid' })[0];
+  }
+  return tot / K;
+}
+
 self.onmessage = (ev) => {
+  if (ev.data.type === 'hand') { try { self.postMessage({ id: ev.data.id, ev: handEv(ev.data) }); } catch (e) { self.postMessage({ id: ev.data.id, error: String(e) }); } return; }
   const { id, d, hist, Wby, cands, K, M, seed } = ev.data;
   try {
     const want = new Set(cands.map(key));

@@ -4,7 +4,7 @@
 //
 // Node rooms/{room} = { state: "<JSON của RoomStateMachine>" } — lưu dạng chuỗi để RTDB không làm rơi mảng rỗng / null.
 // Lưu ý: ai đăng nhập cũng đọc được state (kể cả bài người khác) — chấp nhận được khi chơi với người quen.
-import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261221a'; // cùng APP_V với index.html
+import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261221b'; // cùng APP_V với index.html
 
 export const DEFAULT_ROOM = 'tlmb-fixed-4p';
 export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || DEFAULT_ROOM;
@@ -155,6 +155,7 @@ export function applyAction(node, { room, uid, msg, now, seed, online, expectV }
       const x = Number(msg.as);
       if (!(sm.aux && sm.aux[x])) { res = err('STALE'); break; }
       if (msg.act === 'next') { res = sm.nextAsk ? sm.chooseNext(x, true, now, typeof seed === 'string' && seed.startsWith('test:') ? seededRng(Number(seed.slice(5))) : secureRng()) : err('STALE'); break; }
+      if (msg.act === 'vote') { res = sm.vote(x, true, now, typeof seed === 'string' && seed.startsWith('test:') ? seededRng(Number(seed.slice(5))) : secureRng()); break; }
       if (msg.k !== sm.moveCount()) { res = err('STALE'); break; }
       res = msg.act === 'play' ? sm.play(x, (msg.cards || []).map(Number), now, { x: true }) : sm.pass(x, now, { x: true });
       break;

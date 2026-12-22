@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261221a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261221b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -891,7 +891,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261221a';
+import * as E from './engine.mjs?v=20261221b';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1322,7 +1322,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261221a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261221b'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1574,6 +1574,7 @@ function SimTransport(onState, onError, onConn, onChat) {
         const x = Number(msg.as);
         if (!sm.aux[x]) return { ok: false, code: 'STALE' };
         if (msg.act === 'next') return sm.nextAsk ? sm.chooseNext(x, true, now, rng) : { ok: false, code: 'STALE' };
+        if (msg.act === 'vote') return sm.vote(x, true, now, rng);
         if (msg.k !== sm.moveCount()) return { ok: false, code: 'STALE' };
         return msg.act === 'play' ? sm.play(x, msg.cards, now, { x: true }) : sm.pass(x, now, { x: true });
       }
@@ -1782,7 +1783,7 @@ async function pxLoad(k) {
 }
 function pxWk() {
   if (!pxW) {
-    pxW = new Worker(new URL('./wk.mjs', location.href), { type: 'module' });
+    pxW = new Worker(new URL('./wk.mjs?v=' + E.APP_V, location.href), { type: 'module' });
     pxW.onmessage = (ev) => { const p = pxPend.get(ev.data.id); if (p) { pxPend.delete(ev.data.id); p(ev.data); } };
   }
   return pxW;
@@ -1850,6 +1851,28 @@ function pxTick() {
   clearTimeout(pxTimer);
   if (Object.keys(S.aux).length) pxTimer = setTimeout(pxTick, 1000);
 }
+const PX_WEAK = { 2: -1.0, 3: -1.7, 4: -2.8 };
+async function pxVote(x, rank, pw) {
+  const g = S.game, tag = `v${S.gameNo}:${g.redeals || 0}`;
+  if (pxJobs.get(x) === tag) return;
+  const start = g.vote.until - E.REDEAL_VOTE_MS, at = start + (rank === 0 ? 2000 + Math.random() * 3000 : 3500 + 1500 * (rank - 1));
+  if (now() < at - 1500) return;
+  pxJobs.set(x, tag);
+  try {
+    const V = x === S.me ? S : T.peek && T.peek(x);
+    if (!V || !V.game || !V.game.hand) return;
+    const ord = (V.seatOrder || [0, 1, 2, 3]).filter((i) => V.game.active[i]), k = ord.indexOf(x);
+    const seats = ord.slice(k).concat(ord.slice(0, k)), names = V.slots.map((q) => q.name);
+    const W = seats.map((i) => (i === x ? pw.shared : (pw.personal && pw.personal[names[i]]) || pw.shared));
+    const turn = Math.max(0, seats.indexOf(V.game.turn));
+    const r = await new Promise((ok) => { const id = ++pxReq; pxPend.set(id, ok); pxWk().postMessage({ type: 'hand', id, hand: V.game.hand, np: seats.length, turn, W, K: 100, seed: (Math.random() * 2 ** 31) | 0 }); });
+    if (r.error || !(r.ev < (PX_WEAK[seats.length] ?? -1.5))) return;
+    const wait = at - now();
+    if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+    const g2 = S.game;
+    if (pxOn(x) && g2 && g2.vote && g2.vote.votes[x] == null && `v${S.gameNo}:${g2.redeals || 0}` === tag) (T.sendQuiet || T.send)({ type: 'aux', as: x, act: 'vote' });
+  } catch (e) { console.error(e); }
+}
 async function pxFor(x) {
   const rank = pxRank(x);
   if (rank < 0) return;
@@ -1863,6 +1886,7 @@ async function pxFor(x) {
     if (S.phase === 'roundEnd' && S.nextAsk && S.nextAsk.choice[x] !== true && pxOn(x)) (T.sendQuiet || T.send)({ type: 'aux', as: x, act: 'next' });
     return;
   }
+  if (S.phase === 'playing' && g && g.vote && g.vote.voters.includes(x) && g.vote.votes[x] == null) { pxVote(x, rank, pw); return; }
   if (S.phase !== 'playing' || !g || g.vote || g.turn !== x || !g.active[x]) return;
   const k = moveCountOf(S), tag = `${S.gameNo}:${k}`;
   if (pxJobs.get(x) === tag) return;
