@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261222b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261223a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -64,10 +64,14 @@
   .back { width: 14px; height: 20px; border-radius: 3px; background: linear-gradient(135deg,#b03a48,#6e1724); border: 1px solid rgba(255,255,255,.5); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
   .tag { position: absolute; top: -9px; right: -4px; font-size: var(--fs-2xs); padding: 2px 7px; border-radius: 7px; background: rgba(0,0,0,.65); color: var(--muted); box-shadow: var(--sh-1); }
   .tag.warn { background: linear-gradient(135deg,#ff7a7e,#d93b41); color: #fff; }
-  /* ai tự bấm "Không chia": nhãn nhỏ góc trái ô người chơi suốt ván (không làm đổi cỡ ô) */
+  /* nhãn sau bước chọn chia lại: nhãn nhỏ góc trái ô người chơi suốt ván (không làm đổi cỡ ô) */
   .keepb { position: absolute; bottom: -9px; left: -4px; z-index: 2; font-size: var(--fs-2xs); font-weight: 700; line-height: 1.5; padding: 1px 7px; border-radius: 7px; white-space: nowrap;
     background: rgba(194,54,62,.92); color: #fff; box-shadow: var(--sh-1); }
   .keepm { color: #ffb3b3; font-weight: 600; }
+  .stk { margin-left: 4px; font-size: .86em; font-weight: 800; color: #ffb347; white-space: nowrap; letter-spacing: -.2px; }
+  .stk.lose { color: #b8bec8; }
+  .keepb.yes { background: rgba(201,138,28,.95); } .keepb.mute { background: rgba(70,78,92,.92); color: #dfe3ea; }
+  .keepm.yes { color: #ffd98a; } .keepm.mute { color: #c3c9d3; }
   table.money .clown { font-size: .9em; margin-right: 2px; }
   table.money td { white-space: nowrap; }
   .ring { height: 3px; border-radius: 2px; background: linear-gradient(90deg,var(--gold2),var(--gold)); margin-top: 7px; transform-origin: 0 50%; will-change: transform; }
@@ -891,7 +895,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261222b';
+import * as E from './engine.mjs?v=20261223a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1322,7 +1326,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261222b'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261223a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1843,7 +1847,6 @@ function pxRank(x) {
   const r = on.indexOf(S.me);
   return r < 0 ? -1 : r + 1;
 }
-const PX_THINK = 9000; // thời gian nghĩ tối đa của máy đánh hộ (ms)
 const pxJobs = new Map();
 let pxTimer = null;
 function pxTick() {
@@ -1892,11 +1895,7 @@ async function pxFor(x) {
   const k = moveCountOf(S), tag = `${S.gameNo}:${k}`;
   if (pxJobs.get(x) === tag) return;
   const started = (g.turnExpiresAt || now() + E.TURN_MS) - E.TURN_MS;
-  // máy chủ ghế (rank 0) nghĩ tối đa PX_THINK ms từ đầu lượt; máy khác chỉ đánh thay khi chủ ghế không đánh kịp:
-  // chủ ghế đang mở game → chờ hết thời gian nghĩ của chủ ghế; chủ ghế tắt → vào sớm.
-  const ownerOn = !!(S.slots[x] && (S.slots[x].realOnline ?? S.slots[x].online));
-  const jit = (x * 7919 + S.gameNo * 131 + k * 977) % 2000;
-  const startAt = rank === 0 ? started : started + (ownerOn ? PX_THINK + 2500 : 1000) + jit + 2500 * (rank - 1);
+  const startAt = rank === 0 ? started : started + 3000 + ((x * 7919 + S.gameNo * 131 + k * 977) % 4000) + 2500 * (rank - 1);
   if (now() < startAt) return;
   pxJobs.set(x, tag);
   try {
@@ -1906,7 +1905,7 @@ async function pxFor(x) {
     let cards;
     if (inp.cands.length === 1) cards = inp.cands[0];
     else {
-      const r = await new Promise((ok) => { const id = ++pxReq; pxPend.set(id, ok); pxWk().postMessage({ id, ...inp, budgetMs: Math.max(1000, Math.min(PX_THINK, (g.turnExpiresAt || Infinity) - now() - 3500)), seed: (Math.random() * 2 ** 31) | 0 }); });
+      const r = await new Promise((ok) => { const id = ++pxReq; pxPend.set(id, ok); pxWk().postMessage({ id, ...inp, K: 40, M: 256, seed: (Math.random() * 2 ** 31) | 0 }); });
       if (r.error) throw new Error(r.error);
       cards = r.cards;
     }
@@ -2554,7 +2553,7 @@ function oppHtml(seat, pos) {
     if (ms && ms.seat === seat) return `<div class="opp ${pos} sitout missed reveal" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="shame miss">😱 Bỏ lỡ tới trắng</div>
       <div class="rv-hd"><div class="nm">${esc(s.name)}</div><div class="rv-net miss-amt">${moneyAbs(ms.gain)}</div><div class="rv-tag">nghỉ · bỏ lỡ</div></div>
       <div class="rv-cards">${ms.twos.map((c, k) => cardHtml(c, 'two').replace('class="card', `style="animation-delay:${k * 90}ms" class="card`)).join('')}</div></div>`;
-    return `<div class="opp ${pos} sitout ${s.watch && s.online ? 'watching' : ''}" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="nm">${esc(s.name)}</div><div class="cnt" data-p="a">${s.watch && s.online ? '👁 Đang xem' : 'Nghỉ ván này'}</div></div>`;
+    return `<div class="opp ${pos} sitout ${s.watch && s.online ? 'watching' : ''}" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="nm">${esc(s.name)}${streakHtml(seat)}</div><div class="cnt" data-p="a">${s.watch && s.online ? '👁 Đang xem' : 'Nghỉ ván này'}</div></div>`;
   }
   if (S.phase === 'roundEnd' && g.hands && instaStage() < 2) { // tới trắng, đang diễn chia bài: ô như đầu ván
     return `<div class="opp ${pos}" data-seat="${seat}" data-p>${bubbleHtml(seat)}<div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}</div><div class="cnt" data-p="a"><span class="back"></span>${(g.hands[seat] || []).length} lá</div></div>`;
@@ -2568,7 +2567,7 @@ function oppHtml(seat, pos) {
     const showLeft = left.length && !(st.instant && st.winner === seat); // tới trắng: tứ quý 2 đã bày giữa bàn
     const sh = shameOf();
     return `<div class="opp ${pos} reveal ${st.winner === seat ? 'win' : ''}" data-seat="${seat}" data-act="peek" data-i="${seat}" data-p>${bubbleHtml(seat)}${sh && sh.seat === seat ? shameHtml(sh) : ''}
-      <div class="rv-hd"><div class="nm">${esc(s.name)}</div><div class="rv-net ${tone(net)}">${money(net)}</div><div class="rv-tag">${tag}</div></div>
+      <div class="rv-hd"><div class="nm">${esc(s.name)}${streakHtml(seat)}</div><div class="rv-net ${tone(net)}">${money(net)}</div><div class="rv-tag">${tag}</div></div>
       ${showLeft ? `<div class="rv-cards">${left.map((c, k) => cardHtml(c, rankOf(c) === 12 ? 'two' : '').replace('class="card', `style="animation-delay:${k * 35}ms" class="card`)).join('')}</div>` : ''}
     </div>`;
   }
@@ -2578,9 +2577,9 @@ function oppHtml(seat, pos) {
   const tag = !s.online ? '<span class="tag warn">Offline</span>' : passed ? '<span class="tag">Bỏ</span>' : '';
   const n = g.counts[seat];
   const low = S.phase === 'playing' && n <= 3; // sắp hết bài: cả ô đổi màu để cả bàn để ý
-  const keep = keeperOf() === seat ? '<span class="keepb" title="Chọn không chia lại ván này">Không chia</span>' : '';
+  const vtag = voteTag(seat), keep = vtag ? `<span class="keepb ${vtag[0]}">${vtag[1]}</span>` : '';
   return `<div class="opp ${pos} ${isTurn ? 'turn turn-in' : ''} ${low ? 'low' : ''}" data-seat="${seat}" data-p>${tag}${keep}${bubbleHtml(seat)}
-    <div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}</div>
+    <div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}${streakHtml(seat)}</div>
     ${vote && !vote.result && vote.voters.includes(seat) ? `<div class="vpill ${vt === true ? 'y' : vt === false ? 'n' : 'w'}">${vt === undefined ? 'Chưa chọn' : vt ? '✓ Chia lại' : '✕ Không'}</div>` : `<div class="cnt" data-p="a"><span class="back"></span>${n} lá</div>`}
     ${isTurn ? '<div class="ring" data-ring></div>' : ''}
   </div>`;
@@ -2601,6 +2600,39 @@ function keeperOf() {
   const g = S && S.game;
   if (!g || S.phase !== 'playing' || g.vote || !g.voteEnd || g.voteEnd.by == null) return null;
   return g.voteEnd.by;
+}
+// Chuỗi tính từ ván gần nhất. Thắng: về nhất từ 3 ván liền → 🔥n (cả bàn chỉ một người), ván nghỉ làm đứt chuỗi.
+// Thua: không về nhất từ 5 ván liền → 🪦n, ván nghỉ bỏ qua (không đứt chuỗi).
+const STREAK_WIN = 3, STREAK_LOSE = 5;
+function streakOf(seat) {
+  const H = (S && S.history) || [];
+  let w = 0, l = 0;
+  for (let k = H.length - 1; k >= 0 && H[k].winner === seat; k--) w++;
+  if (w) return w;
+  for (let k = H.length - 1; k >= 0; k--) {
+    const h = H[k];
+    if (h.active && !h.active[seat]) continue;
+    if (h.winner === seat) break;
+    l++;
+  }
+  return -l;
+}
+function streakHtml(seat) {
+  const n = streakOf(seat);
+  if (n >= STREAK_WIN) return `<span class="stk" title="Thắng ${n} ván liền">🔥${n}</span>`;
+  if (-n >= STREAK_LOSE) return `<span class="stk lose" title="${-n} ván liền chưa về nhất">🪦${-n}</span>`;
+  return '';
+}
+// Nhãn sau bước chọn chia lại (giữ suốt ván): người bấm không · người xin chia lại · người im lặng tới hết giờ.
+// Có người bấm không trước khi mình kịp chọn thì mình không có nhãn.
+function voteTag(seat) {
+  const g = S && S.game, e = g && g.voteEnd;
+  if (!e || S.phase !== 'playing' || g.vote) return null;
+  if (e.by === seat) return ['no', 'Không chia lại'];
+  const v = e.votes ? e.votes[seat] : null;
+  if (v === true) return ['yes', 'Cầu xin chia lại'];
+  if (e.by == null && e.voters && e.voters.includes(seat) && v == null) return ['mute', 'Lặng lẽ Sa Pa'];
+  return null;
 }
 // Bỏ phiếu chia lại sau khi chia bài: { voters:[ghế], votes:{ghế:true|false}, sec, result?:'yes'|'no', by? }
 function curVote() {
@@ -2691,7 +2723,7 @@ function board() {
   const offline = !SIM && !connected;
   const canPass = myTurn && !!g.table && !g.paused && !offline;
   const nLeft = g.hand.length;
-  const meta = sitout ? '' : !playing && ist > 1 && g.settlement && g.settlement.winner === me ? `<b style="color:var(--gold)">★ Bạn ${winWord(g.settlement)}</b>` : `Bạn còn <b>${nLeft} lá</b>${keeperOf() === me ? ' · <span class="keepm">bạn chọn không chia</span>' : ''}${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
+  const meta = sitout ? '' : !playing && ist > 1 && g.settlement && g.settlement.winner === me ? `<b style="color:var(--gold)">★ Bạn ${winWord(g.settlement)}</b>${streakHtml(me)}` : `Bạn còn <b>${nLeft} lá</b>${streakHtml(me)}${(() => { const t = voteTag(me); return t ? ` · <span class="keepm ${t[0]}">${t[1][0].toLowerCase() + t[1].slice(1)}</span>` : ''; })()}${!playing ? '' : sortMode === 'custom' ? ' · tự xếp' : !hintSeen() && nLeft > 1 ? ' · kéo ngang để xếp' : ''}`;
 
   return `<div class="board ${playing ? '' : 'ended'}" data-p>
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}

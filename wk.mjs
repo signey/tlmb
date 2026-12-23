@@ -15,56 +15,35 @@ function handEv({ hand, np, turn, W, K, seed }) {
   return tot / K;
 }
 
-function runOne(d, Wseat, st, mv, sd) {
-  const r = applyN(st, mv);
-  let v = r.gain ? r.gain[0] : 0;
-  if (!r.s2) return v + r.end[0];
-  const sn = new Uint8Array(52); d.pub.forEach((c) => { sn[c] = 1; }); d.h.forEach((c) => { sn[c] = 0; });
-  if (mv) for (const c of mv.cards) sn[c] = 1;
-  return v + playout2(r.s2, Wseat, rng(sd), { selfIdx: 0, seen: sn, oppMode: 'hybrid' })[0];
-}
-
-// Chọn nước đánh hộ trong khoảng budgetMs, kiểu "đua loại":
-// mọi nước chơi thử trên cùng các bộ bài giả định (thêm dần từng đợt STEP bộ, cùng hạt ngẫu nhiên → so cặp ít nhiễu);
-// từ MIN_W bộ trở đi, nước nào kém nước dẫn đầu quá Z sai số thì loại; dồn thời gian cho các nước sát nút.
-// Dừng khi còn 1 nước, đủ MAX_W bộ, hoặc hết giờ. Bộ bài giả định rút theo từng lô (lô nhỏ cho nhanh ở cuối ván, khi phải cân theo lịch sử).
-const STEP = 32, MIN_W = 64, MAX_W = 1536, Z = 2.2, LOT_M = 384, LOT_K = 96;
-export function pickMove({ d, hist, Wby, cands, seed, budgetMs = 4000, now = () => performance.now() }) {
-  const t0 = now(), rnd = rng(seed);
-  const want = new Set(cands.map(key));
-  const dets = [], more = () => { const b = determinize(d, hist, Wby, rnd, { M: LOT_M, K: LOT_K }); for (const x of b) dets.push({ hands: x.hands, sd: Math.floor(rnd() * 2 ** 31) }); };
-  more();
-  const ms = movesAt(stateFor(d, dets[0].hands)).filter((m) => want.has(key(m ? m.cards : null)));
-  if (ms.length <= 1) return { cards: ms.length ? (ms[0] ? ms[0].cards : null) : null, worlds: 0 };
-  const Wseat = d.seats.map((s) => Wby[s]);
-  const vals = ms.map(() => []);
-  let alive = ms.map((_, a) => a), w = 0;
-  while (w < MAX_W) {
-    while (dets.length < w + STEP) more();
-    for (let j = w; j < w + STEP; j++) { const st = stateFor(d, dets[j].hands); for (const a of alive) vals[a].push(runOne(d, Wseat, st, ms[a], dets[j].sd)); }
-    w += STEP;
-    const sum = (a) => { let t = 0; for (let j = 0; j < w; j++) t += vals[a][j]; return t; };
-    alive.sort((p, q) => sum(q) - sum(p));
-    if (w >= MIN_W) {
-      const L = alive[0];
-      alive = alive.filter((a) => {
-        if (a === L) return true;
-        let s = 0, s2 = 0; for (let j = 0; j < w; j++) { const x = vals[L][j] - vals[a][j]; s += x; s2 += x * x; }
-        const m = s / w, se = Math.sqrt(Math.max(1e-9, s2 / w - m * m) / w);
-        return m <= Z * se;
+self.onmessage = (ev) => {
+  if (ev.data.type === 'hand') { try { self.postMessage({ id: ev.data.id, ev: handEv(ev.data) }); } catch (e) { self.postMessage({ id: ev.data.id, error: String(e) }); } return; }
+  const { id, d, hist, Wby, cands, K, M, seed } = ev.data;
+  try {
+    const want = new Set(cands.map(key));
+    const rnd = rng(seed);
+    const dets = determinize(d, hist, Wby, rnd, { M, K });
+    const st0 = stateFor(d, dets[0].hands);
+    const ms = movesAt(st0).filter((m) => want.has(key(m ? m.cards : null)));
+    if (ms.length <= 1) { self.postMessage({ id, cards: ms.length ? (ms[0] ? ms[0].cards : null) : null }); return; }
+    const Wseat = d.seats.map((s) => Wby[s]);
+    const val = ms.map(() => 0);
+    for (const det of dets) {
+      const st = stateFor(d, det.hands);
+      const sd = Math.floor(rnd() * 2 ** 31);
+      ms.forEach((mv, a) => {
+        const r = applyN(st, mv);
+        let v = r.gain ? r.gain[0] : 0;
+        if (!r.s2) v += r.end[0];
+        else {
+          const sn = new Uint8Array(52); d.pub.forEach((c) => { sn[c] = 1; }); d.h.forEach((c) => { sn[c] = 0; });
+          if (mv) for (const c of mv.cards) sn[c] = 1;
+          v += playout2(r.s2, Wseat, rng(sd), { selfIdx: 0, seen: sn, oppMode: 'hybrid' })[0];
+        }
+        val[a] += v;
       });
     }
-    if (alive.length === 1 || now() - t0 > budgetMs) break;
-  }
-  const b = alive[0], mean = (a) => vals[a].reduce((t, x) => t + x, 0) / vals[a].length;
-  return { cards: ms[b] ? ms[b].cards : null, worlds: w, left: alive.length, ms: Math.round(now() - t0), ev: ms.map((m, a) => [key(m ? m.cards : null), mean(a), vals[a].length]) };
-}
-
-if (typeof self !== 'undefined' && typeof WorkerGlobalScope !== 'undefined') self.onmessage = (ev) => {
-  if (ev.data.type === 'hand') { try { self.postMessage({ id: ev.data.id, ev: handEv(ev.data) }); } catch (e) { self.postMessage({ id: ev.data.id, error: String(e) }); } return; }
-  const { id, d, hist, Wby, cands, seed, budgetMs } = ev.data;
-  try {
-    self.postMessage({ id, ...pickMove({ d, hist, Wby, cands, seed, budgetMs }) });
+    let b = 0; val.forEach((v, a) => { if (v > val[b]) b = a; });
+    self.postMessage({ id, cards: ms[b] ? ms[b].cards : null, ev: val.map((v, a) => [key(ms[a] ? ms[a].cards : null), v / dets.length]) });
   } catch (e) {
     self.postMessage({ id, error: String((e && e.stack) || e) });
   }

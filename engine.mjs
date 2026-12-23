@@ -323,7 +323,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261222b';
+export const APP_V = '20261223a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -702,7 +702,7 @@ export class RoomStateMachine {
       missed, // { seat, gain, twos } — ghế nghỉ có tứ quý 2 (bí mật tới lúc hết ván)
       dealtAt: now,
       vote: null, // { until, voters, votes: { ghế: true|false } } — đang chọn có chia lại không
-      voteEnd: null, // { by, at } — vừa chọn xong, không chia lại (by = người chọn không; null = hết giờ)
+      voteEnd: null, // { by, at, voters, votes } — vừa chọn xong, không chia lại (by = người chọn không; null = hết giờ)
     };
     this.phase = 'playing';
     if (reseated) this.bump({ kind: 'seat', text: `Đổi chỗ ngồi: ${this.order().map((i) => this.name(i)).join(' → ')}` });
@@ -755,9 +755,10 @@ export class RoomStateMachine {
 
   // Xong bỏ phiếu, giữ nguyên bài: hiện kết quả một lúc rồi mới tính giờ lượt đầu.
   endVote(now, by) {
-    const g = this.game;
+    const g = this.game, v = g.vote;
     g.vote = null;
-    g.voteEnd = { by, at: now };
+    const vs = {}; for (const i of v.voters) if (v.votes[i] != null) vs[i] = v.votes[i];
+    g.voteEnd = { by, at: now, voters: v.voters, votes: vs };
     this.bump({ kind: 'info', seat: by, text: by != null ? `${this.name(by)} không chia lại` : 'Hết giờ chọn · không chia lại' });
     this.startTurn(now + VOTE_RESULT_MS);
   }
