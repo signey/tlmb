@@ -1847,6 +1847,7 @@ function pxRank(x) {
   const r = on.indexOf(S.me);
   return r < 0 ? -1 : r + 1;
 }
+const PX_THINK = 9000; // thời gian nghĩ tối đa của máy đánh hộ (ms)
 const pxJobs = new Map();
 let pxTimer = null;
 function pxTick() {
@@ -1895,7 +1896,11 @@ async function pxFor(x) {
   const k = moveCountOf(S), tag = `${S.gameNo}:${k}`;
   if (pxJobs.get(x) === tag) return;
   const started = (g.turnExpiresAt || now() + E.TURN_MS) - E.TURN_MS;
-  const startAt = rank === 0 ? started : started + 3000 + ((x * 7919 + S.gameNo * 131 + k * 977) % 4000) + 2500 * (rank - 1);
+  // máy chủ ghế (rank 0) nghĩ tối đa PX_THINK ms từ đầu lượt; máy khác chỉ đánh thay khi chủ ghế không đánh kịp:
+  // chủ ghế đang mở game → chờ hết thời gian nghĩ của chủ ghế; chủ ghế tắt → vào sớm.
+  const ownerOn = !!(S.slots[x] && (S.slots[x].realOnline ?? S.slots[x].online));
+  const jit = (x * 7919 + S.gameNo * 131 + k * 977) % 2000;
+  const startAt = rank === 0 ? started : started + (ownerOn ? PX_THINK + 2500 : 1000) + jit + 2500 * (rank - 1);
   if (now() < startAt) return;
   pxJobs.set(x, tag);
   try {
@@ -1905,7 +1910,7 @@ async function pxFor(x) {
     let cards;
     if (inp.cands.length === 1) cards = inp.cands[0];
     else {
-      const r = await new Promise((ok) => { const id = ++pxReq; pxPend.set(id, ok); pxWk().postMessage({ id, ...inp, K: 40, M: 256, seed: (Math.random() * 2 ** 31) | 0 }); });
+      const r = await new Promise((ok) => { const id = ++pxReq; pxPend.set(id, ok); pxWk().postMessage({ id, ...inp, budgetMs: Math.max(1000, Math.min(PX_THINK, (g.turnExpiresAt || Infinity) - now() - 3500)), seed: (Math.random() * 2 ** 31) | 0 }); });
       if (r.error) throw new Error(r.error);
       cards = r.cards;
     }
