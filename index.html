@@ -1392,10 +1392,21 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
     const lead = me >= 0 && (leader < 0 || leader === me);
     const val = { no, at: rec.endAt || serverNow(), v: rec.v, d: JSON.stringify(rec) };
     // Chỉ ghi mới: Rules từ chối ghi đè ván đã có, nên máy dự phòng ghi trùng cũng vô hại. Máy chơi không cần (và không được) đọc nhánh games.
-    const write = () => D.set(recRef(no), val).catch(() => {});
+    const h = sm.history.find((x) => x.no === no);
+    const write = () => {
+      D.set(recRef(no), val).catch(() => {});
+      if (h) D.set(D.ref(db, `money/${ROOM}/${String(no).padStart(6, '0')}`), { at: val.at, d: JSON.stringify(h.delta) }).catch(() => {}); // sổ tiền từng ván cho biểu đồ (không giới hạn 100 ván như trong phòng)
+    };
     if (lead) write(); else setTimeout(write, 3000 + Math.random() * 2000);
   }
   const exportGames = async () => (await D.get(D.ref(db, `games/${ROOM}`))).val();
+  // Cho biểu đồ tiền: sổ tiền từng ván + giờ hết ván của các ván cũ (Rules chỉ mở đúng trường at của biên bản)
+  const moneyLog = async () => (await D.get(D.ref(db, `money/${ROOM}`))).val() || {};
+  const gameTimes = async (nos) => {
+    const out = {};
+    await Promise.all(nos.map((no) => D.get(D.ref(db, `games/${ROOM}/${String(no).padStart(6, '0')}/at`)).then((x) => { if (x.val()) out[no] = x.val(); }, () => {})));
+    return out;
+  };
 
   D.onValue(D.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
   D.onValue(roomRef, (s) => {
@@ -1541,7 +1552,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   };
   addEventListener('online', () => wake(Infinity)); // có mạng lại (đổi wifi ↔ 4G…) → nối lại ngay
   addEventListener('pageshow', (e) => { if (e.persisted) wake(Infinity); }); // quay lại trang từ bộ nhớ đệm của trình duyệt
-  return { send: (msg) => run(msg), sendQuiet: (msg) => run(msg, true), chat, wake, exportGames, peek: (seat) => { const sm = smNow(); return sm ? sm.viewFor(seat, serverNow()) : null; } };
+  return { send: (msg) => run(msg), sendQuiet: (msg) => run(msg, true), chat, wake, exportGames, moneyLog, gameTimes, peek: (seat) => { const sm = smNow(); return sm ? sm.viewFor(seat, serverNow()) : null; } };
 }
 
 // Mô phỏng: chạy RoomStateMachine ngay trong trang, 4 slot ảo, đổi góc nhìn bằng thanh trên cùng.
@@ -3058,26 +3069,32 @@ function reviewModal() {
 // Ván trong bảng tiền: ai tự bấm "Không chia" (giữ ván) mà vẫn thua → mặt chú hề. Chỉ có ở các ván chơi từ bản này trở đi.
 const clownOf = (h) => (h && h.voteBy != null && h.winner != null && h.voteBy !== h.winner ? h.voteBy : null);
 // Biểu đồ tiền cả phòng theo giờ (mốc 1 tiếng). Ván cũ chưa ghi giờ hết ván → lấy giờ từ bản ghi ván trên Firebase (tải một lần).
-let mtTimes = null, mtLoading = false;
+let mtTimes = null, mtExtra = [], mtLoading = false; // mtTimes: số ván → giờ hết ván; mtExtra: ván cũ hơn 100 ván phòng còn giữ (từ sổ tiền)
 function loadMoneyTimes() {
   if (mtTimes || mtLoading) return;
-  if (!T || !T.exportGames) { mtTimes = {}; return; }
+  if (!T || !T.moneyLog) { mtTimes = {}; return; }
   mtLoading = true;
-  T.exportGames().then((raw) => {
-    mtTimes = {};
-    for (const x of Object.values(raw || {})) { try { const r = JSON.parse(x.d); if (r && r.no) mtTimes[r.no] = r.endAt || r.dealtAt; } catch {} }
-  }).catch(() => { mtTimes = {}; }).finally(() => { mtLoading = false; if (modal === 'ledger') render(); });
+  const H = S.history || [], have = new Set(H.map((h) => h.no));
+  Promise.all([T.moneyLog().catch(() => ({})), T.gameTimes(H.filter((h) => !h.at).map((h) => h.no)).catch(() => ({}))]).then(([ml, gt]) => {
+    mtTimes = { ...gt }; mtExtra = [];
+    for (const [k, v] of Object.entries(ml || {})) {
+      const no = +k; let d = null; try { d = JSON.parse(v.d); } catch {}
+      if (!no || !v.at) continue;
+      if (have.has(no)) { if (!mtTimes[no]) mtTimes[no] = v.at; } else if (Array.isArray(d) && no < Math.min(...have)) mtExtra.push({ no, at: v.at, delta: d });
+    }
+    mtExtra.sort((a, b) => a.no - b.no);
+  }).finally(() => { mtTimes = mtTimes || {}; mtLoading = false; if (modal === 'ledger') render(); });
 }
 let mcData = null; // dữ liệu biểu đồ đang hiện (cho phần chạm xem số)
 function moneyChart() {
   const H = S.history || [];
   if (!H.length) return '';
-  if (H.some((h) => !h.at) && !mtTimes) loadMoneyTimes();
-  if (H.some((h) => !h.at) && !mtTimes) return '<div class="mchart"><p class="cap">Đang tải biểu đồ…</p></div>';
+  if (!mtTimes) loadMoneyTimes();
+  if (!mtTimes && H.some((h) => !h.at)) return '<div class="mchart"><p class="cap">Đang tải biểu đồ…</p></div>';
   // Ván không rõ giờ (chơi trước khi game lưu giờ hết ván): trước ván có giờ đầu tiên thì gộp vào số tiền khởi điểm;
   // xen giữa thì tính vào ván có giờ kế tiếp.
   const ev = []; let pend = [0, 0, 0, 0];
-  for (const h of H) {
+  for (const h of [...mtExtra, ...H]) {
     pend = pend.map((v, i) => v + (h.delta[i] || 0));
     const t = h.at || (mtTimes && mtTimes[h.no]);
     if (t) { ev.push({ t, d: ev.length ? pend : [...h.delta], no: h.no }); pend = [0, 0, 0, 0]; }
