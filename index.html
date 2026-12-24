@@ -3074,19 +3074,21 @@ function moneyChart() {
   if (!H.length) return '';
   if (H.some((h) => !h.at) && !mtTimes) loadMoneyTimes();
   if (H.some((h) => !h.at) && !mtTimes) return '<div class="mchart"><p class="cap">Đang tải biểu đồ…</p></div>';
-  // ván không rõ giờ: tính vào ván có giờ kế tiếp
+  // Ván không rõ giờ (chơi trước khi game lưu giờ hết ván): trước ván có giờ đầu tiên thì gộp vào số tiền khởi điểm;
+  // xen giữa thì tính vào ván có giờ kế tiếp.
   const ev = []; let pend = [0, 0, 0, 0];
   for (const h of H) {
     pend = pend.map((v, i) => v + (h.delta[i] || 0));
     const t = h.at || (mtTimes && mtTimes[h.no]);
-    if (t) { ev.push({ t, d: pend }); pend = [0, 0, 0, 0]; }
+    if (t) { ev.push({ t, d: ev.length ? pend : [...h.delta], no: h.no }); pend = [0, 0, 0, 0]; }
   }
-  if (!ev.length) return '';
+  if (!ev.length) return '<div class="mchart"><div class="mhd"><h3>Biến động tiền</h3></div><p class="cap" style="text-align:left">Biểu đồ bắt đầu từ ván kết thúc tiếp theo.</p></div>';
   if (pend.some(Boolean)) ev[ev.length - 1].d = ev[ev.length - 1].d.map((v, i) => v + pend[i]);
   const base = S.ledger.map((v, i) => v - ev.reduce((t, e) => t + e.d[i], 0)); // tiền trước các ván còn lưu
   const HR = 3600e3, end = Math.max(Date.now(), ev[ev.length - 1].t);
-  const t0 = Math.floor(ev[0].t / HR) * HR - (ev[0].t % HR < 60e3 ? HR : 0);
-  const marks = []; for (let t = t0; t < end; t += HR) marks.push(t);
+  // điểm đầu: ngay trước ván có giờ đầu tiên; sau đó mỗi mốc tròn giờ; điểm cuối: bây giờ
+  const t0 = ev[0].t - 1, marks = [t0];
+  for (let t = Math.floor(t0 / HR) * HR + HR; t < end - 5 * 60e3; t += HR) marks.push(t);
   marks.push(end);
   const seats = [0, 1, 2, 3].filter((i) => S.ledger[i] || H.some((h) => h.active && h.active[i]));
   let k = 0; const acc = [...base];
@@ -3101,7 +3103,8 @@ function moneyChart() {
   let grid = '';
   for (let v = lo; v <= hi + 1; v += step) grid += `<line class="g${v === 0 ? ' z' : ''}" x1="${L}" x2="${W - R + 4}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end">${kfmt(v)}</text>`;
   const every = Math.max(1, Math.ceil((marks.length - 1) / 5));
-  marks.slice(0, -1).forEach((t, j) => { if (j % every === 0) grid += `<text class="ax" x="${x(t)}" y="${Hh - 6}" text-anchor="middle">${new Date(t).getHours()}h</text>`; });
+  const hm = (t) => { const d = new Date(t); return `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}`; };
+  marks.slice(0, -1).forEach((t, j) => { if (j % every === 0 && (j === 0 || x(t) - x(t0) > 42) && x(end) - x(t) > 26) grid += `<text class="ax" x="${x(t)}" y="${Hh - 6}" text-anchor="${j ? 'middle' : 'start'}">${hm(t)}</text>`; });
   grid += `<text class="ax" x="${x(end)}" y="${Hh - 6}" text-anchor="middle">nay</text>`;
   // đường cong mượt không vượt quá số thật (monotone)
   const curve = (P) => {
@@ -3126,8 +3129,8 @@ function moneyChart() {
   for (let j = lab.length - 1; j >= 0; j--) { const lim = j === lab.length - 1 ? bot : lab[j + 1].ly - GAP; if (lab[j].ly > lim) lab[j].ly = lim; }
   const lx = x(end) + 10;
   const labels = lab.map((l) => `<g class="lb"><circle class="s${l.i}" cx="${lx + 3}" cy="${l.ly - 7}" r="3"/><text class="nm" x="${lx + 10}" y="${l.ly - 3.5}">${esc(S.slots[l.i].name)}</text><text class="v ${tone(l.v)}" x="${lx + 10}" y="${l.ly + 9}">${money(l.v)}</text></g>`).join('');
-  mcData = { marks, series, seats, x, y, W, Hh, Tp, B, last: marks.length - 1 };
-  return `<div class="mchart"><div class="mhd"><h3>Biến động tiền</h3><span class="cap">chạm để xem từng giờ</span></div>
+  mcData = { marks, series, seats, x, y, W, Hh, Tp, B, last: marks.length - 1, firstNo: ev[0].no };
+  return `<div class="mchart"><div class="mhd"><h3>Biến động tiền</h3><span class="cap">từ ván ${ev[0].no} · chạm để xem</span></div>
     <div class="mbox"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Biến động tiền theo giờ">${grid}${lines}${labels}<g class="xh"></g></svg><div class="mtip" hidden></div></div></div>`;
 }
 // Chạm / rê trên biểu đồ: vạch dọc ở mốc giờ gần nhất + bảng số của từng người tại mốc đó
@@ -3139,7 +3142,7 @@ function mcPoint(e) {
   const X = D.x(D.marks[j]);
   svg.querySelector('.xh').innerHTML = `<line x1="${X}" x2="${X}" y1="${D.Tp - 4}" y2="${D.Hh - D.B}"/>` + D.seats.map((i) => `<circle class="s${i}" cx="${X}" cy="${D.y(D.series[j][i])}" r="4.5"/>`).join('');
   const tip = svg.parentNode.querySelector('.mtip'), d = new Date(D.marks[j]);
-  const when = j === D.last ? 'Hiện tại' : `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}`;
+  const when = j === D.last ? 'Hiện tại' : j === 0 ? `Trước ván ${D.firstNo}` : `${d.getHours()}h`;
   const rows = [...D.seats].sort((a, b) => D.series[j][b] - D.series[j][a]).map((i) => `<div><i class="s${i}"></i><span>${esc(S.slots[i].name)}</span><b class="${tone(D.series[j][i])}">${money(D.series[j][i])}</b></div>`).join('');
   tip.innerHTML = `<div class="t">${when}</div>${rows}`;
   tip.hidden = false;
