@@ -274,6 +274,8 @@ export const SuggestionEngine = {
 
 // ================= SCORING ENGINE =================
 export const MONEY_PER_CARD = 10000;
+export const QUAD_THOI = 10; // thối tứ quý: 10 cây
+export const thoiLabel = (t) => (t.quad ? `tứ quý ${RANKS[rankOf(t.card)]}` : cardLabel(t.card));
 
 export const ScoringEngine = {
   twoValueCards: (c) => (isRed(c) ? 10 : 5),
@@ -290,6 +292,10 @@ export const ScoringEngine = {
       const cong = !playedAny[seat];
       const base = cards * MONEY_PER_CARD * (cong ? 2 : 1);
       const thoi = hand.filter(isTwo).map((card) => ({ card, amount: ScoringEngine.twoValue(card) }));
+      // Thối tứ quý: còn nguyên tứ quý chưa đánh → 10 cây mỗi bộ (tứ quý 2 thì đã tới trắng nên không có ở đây)
+      const byRank = {};
+      hand.forEach((c) => { if (!isTwo(c)) (byRank[rankOf(c)] = byRank[rankOf(c)] || []).push(c); });
+      Object.values(byRank).forEach((cs) => { if (cs.length === 4) thoi.push({ card: Math.max(...cs), quad: 1, amount: QUAD_THOI * MONEY_PER_CARD }); });
       const thoiTotal = thoi.reduce((s, t) => s + t.amount, 0);
       const total = base + thoiTotal;
       gain += total;
@@ -323,7 +329,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261223a';
+export const APP_V = '20261224a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;

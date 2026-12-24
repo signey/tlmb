@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261223a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261224a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -895,7 +895,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261223a';
+import * as E from './engine.mjs?v=20261224a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1326,7 +1326,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261223a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261224a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -2770,7 +2770,7 @@ function whyLine(st, chops) {
   const l = st.lines && st.lines.find((x) => x.seat === me);
   if (l) {
     parts.push(`${l.cards} lá${l.cong ? ' cóng ×2' : ''} ${money2(-l.base)}`);
-    l.thoi.forEach((t) => parts.push(`thối ${cardLabel(t.card)} ${money2(-t.amount)}`));
+    l.thoi.forEach((t) => parts.push(`thối ${E.thoiLabel(t)} ${money2(-t.amount)}`));
   }
   (chops || []).forEach((c) => {
     const to = c.to != null ? c.to : c.by;
@@ -2848,7 +2848,7 @@ function settlementList(st, chops, active, key, clown = null) {
   if (st.winner != null) {
     st.lines.forEach((l) => {
       add(l.seat, `${l.cards} lá × 10k${l.cong ? ' × 2 (cóng)' : ''}`, -l.base, `${l.cards} lá${l.cong ? ' cóng' : ''}`);
-      l.thoi.forEach((t) => add(l.seat, `Thối ${cardLabel(t.card)}`, -t.amount, `thối ${cardLabel(t.card)}`));
+      l.thoi.forEach((t) => add(l.seat, `Thối ${E.thoiLabel(t)}`, -t.amount, `thối ${E.thoiLabel(t)}`));
       if (rows.get(l.seat)) rows.get(l.seat).hand = l.hand;
     });
     add(st.winner, st.instant ? 'Tới trắng (tứ quý 2), thu 13 lá mỗi người' : 'Về Nhất, thu tiền bài', st.gain, winWord(st));
@@ -2894,7 +2894,7 @@ function peekModal() {
   if (i < 0 || !g.hands) return '';
   const left = g.hands[i] || [], net = seatNets(st, g.chops)[i];
   const l = st.lines && st.lines.find((x) => x.seat === i);
-  const tags = st.winner === i ? (st.instant ? 'Tới trắng' : 'Về Nhất') : l ? `${l.cards} lá${l.cong ? ' · cóng' : ''}${l.thoi.length ? ` · thối ${l.thoi.map((t) => cardLabel(t.card)).join(' ')}` : ''}` : '';
+  const tags = st.winner === i ? (st.instant ? 'Tới trắng' : 'Về Nhất') : l ? `${l.cards} lá${l.cong ? ' · cóng' : ''}${l.thoi.length ? ` · thối ${l.thoi.map((t) => E.thoiLabel(t)).join(', ')}` : ''}` : '';
   return `<div class="ov top" data-k="ov-peek" data-act="closeModal"><div class="panel peek" data-stop>
     <div class="phead"><div><h2>${esc(seatName(i))}</h2><div class="pk-net ${tone(net)}">${money(net)}</div><div class="pk-tags">${tags}</div></div><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     ${left.length && !(st.instant && st.winner === i) ? `<div class="cards-row">${left.map((c) => cardHtml(c, rankOf(c) === 12 ? 'two' : '')).join('')}</div>` : '<p>Đã hết bài</p>'}
@@ -3093,7 +3093,7 @@ function rulesSheet() {
       <li><b>Chặt 2:</b> tứ quý chặt 2 lẻ (2 đen 5 cây, 2 đỏ 10 cây); 2 tứ quý chặt đôi 2. Tứ quý chặt đè tứ quý: gấp đôi lần trước.</li>
       <li><b>Chặt sảnh, sám:</b> người bị chặn mất số cây cộng dồn trong vòng: 3 → 6 → 9… (sảnh 4 lá: 4 → 8 → 12…).</li>
       <li><b>Chặt đè:</b> người chặt sau cùng trong vòng ăn hết tiền các lần chặt trước.</li>
-      <li><b>Tính tiền:</b> 10k mỗi lá còn lại; chưa đánh lá nào (cóng) ×2; còn 2 thì thối 2 (5 hoặc 10 cây). Không được về bằng 2.</li>
+      <li><b>Tính tiền:</b> 10k mỗi lá còn lại; chưa đánh lá nào (cóng) ×2; còn 2 thì thối 2 (5 hoặc 10 cây); còn tứ quý chưa đánh thì thối 10 cây mỗi bộ. Không được về bằng 2, được về bằng tứ quý.</li>
       <li><b>Tới trắng:</b> ai được chia tứ quý 2 thắng luôn, ván kết thúc không cần đánh. Mỗi người còn lại thua 13 lá (130k, không tính cóng).</li>
       <li><b>Báo tới lượt:</b> bàn chuyển đỏ, rung và kêu "ting"; còn 5 giây thì nhắc lần nữa. Tắt âm hoặc bật báo khi ở app khác trong menu ⋯.</li>
       <li><b>Thời gian:</b> 20 giây mỗi lượt. Không có bài chặn thì tự bỏ sau 10 giây. Offline vẫn tính giờ, hết giờ là bỏ lượt.</li>
