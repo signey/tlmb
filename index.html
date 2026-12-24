@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261224a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261224b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -68,6 +68,22 @@
   .keepb { position: absolute; bottom: -9px; left: -4px; z-index: 2; font-size: var(--fs-2xs); font-weight: 700; line-height: 1.5; padding: 1px 7px; border-radius: 7px; white-space: nowrap;
     background: rgba(194,54,62,.92); color: #fff; box-shadow: var(--sh-1); }
   .keepm { color: #ffb3b3; font-weight: 600; }
+  .mchart { margin: 14px 0 6px; } .mchart .mhd { display: flex; align-items: baseline; justify-content: space-between; } .mchart .mhd h3 { margin: 0 0 8px; } .mchart .mhd .cap { margin: 0; font-size: var(--fs-2xs); }
+  .mbox { position: relative; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07); border-radius: 14px; padding: 6px 4px 2px; touch-action: pan-y; }
+  .mchart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .mchart .g { stroke: rgba(255,255,255,.07); stroke-width: 1; } .mchart .g.z { stroke: rgba(255,255,255,.3); stroke-dasharray: 2 3; }
+  .mchart .ax { fill: rgba(255,255,255,.45); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .mchart .ln { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .85; } .mchart .ln.me { stroke-width: 2.75; opacity: 1; }
+  .mchart .dt, .mchart .end, .mchart .xh circle { stroke: #15322a; stroke-width: 2; }
+  .mchart .ln.s0 { stroke: var(--p0); } .mchart .ln.s1 { stroke: var(--p1); } .mchart .ln.s2 { stroke: var(--p2); } .mchart .ln.s3 { stroke: var(--p3); }
+  .mchart circle.s0, .mtip i.s0 { fill: var(--p0); background: var(--p0); } .mchart circle.s1, .mtip i.s1 { fill: var(--p1); background: var(--p1); }
+  .mchart circle.s2, .mtip i.s2 { fill: var(--p2); background: var(--p2); } .mchart circle.s3, .mtip i.s3 { fill: var(--p3); background: var(--p3); }
+  .mchart .lb .nm { fill: rgba(255,255,255,.88); font-size: 11px; font-weight: 600; } .mchart .lb .v { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .mchart .lb .v.pos { fill: var(--ok); } .mchart .lb .v.neg { fill: #ff9393; } .mchart .lb .v.muted { fill: rgba(255,255,255,.55); }
+  .mchart .xh line { stroke: rgba(255,255,255,.35); stroke-width: 1; }
+  .mtip { position: absolute; top: 8px; min-width: 128px; padding: 8px 10px; border-radius: 10px; background: rgba(8,22,16,.94); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 18px rgba(0,0,0,.35); font-size: var(--fs-xs); pointer-events: none; }
+  .mtip .t { font-weight: 700; margin-bottom: 4px; color: rgba(255,255,255,.7); } .mtip div:not(.t) { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
+  .mtip i { width: 8px; height: 8px; border-radius: 50%; } .mtip span { flex: 1; } .mtip b { font-variant-numeric: tabular-nums; }
   .stk { margin-left: 4px; font-size: .86em; font-weight: 800; color: #ffb347; white-space: nowrap; letter-spacing: -.2px; }
   .stk.lose { color: #b8bec8; }
   .keepb.yes { background: rgba(201,138,28,.95); } .keepb.mute { background: rgba(70,78,92,.92); color: #dfe3ea; }
@@ -895,7 +911,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261224a';
+import * as E from './engine.mjs?v=20261224b';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1326,7 +1342,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261224a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261224b'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1774,16 +1790,23 @@ const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 const pxOn = (i) => !!(S && S.aux && S.aux[i]);
 let pxW = null, pxReq = 0;
 const pxPend = new Map();
-async function pxLoad(k) {
-  const r = await fetch(new URL('../tlmb-coach/data/results.json', location.href) + '?' + Date.now(), { cache: 'no-store' });
+async function pxOpen(k, file) {
+  const r = await fetch(new URL('../tlmb-coach/data/' + file, location.href) + '?' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) return null;
   const box = await r.json();
   const b = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(k), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b(box.salt), iterations: box.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(box.iv) }, key, b(box.ct));
-  const res = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
-  if (!res.bots) throw new Error('no bots');
-  return { shared: res.bots.shared, personal: res.bots.personal };
+  return JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+// Trọng số thói quen (results.json) + bản năng đã rèn bằng tự đấu cho chính ghế mình (self.json, có thì dùng).
+async function pxLoad(k) {
+  const res = await pxOpen(k, 'results.json');
+  if (!res || !res.bots) throw new Error('no bots');
+  let self = null;
+  try { const o = await pxOpen(k, 'self.json'); if (o && Array.isArray(o.w) && o.w.length === res.bots.shared.length) self = o.w; } catch {}
+  return { shared: res.bots.shared, personal: res.bots.personal, self };
 }
 function pxWk() {
   if (!pxW) {
@@ -1836,7 +1859,7 @@ function pxIn(V, x, w) {
   const quad = g.table && g.table.combo.type === 'quad';
   const d = { k: hist.length, s: x, h: srt(g.hand), pub: srt(seen), opp, np: ordAll.length, lead: !g.table, tbl: g.table ? { c: srt(g.table.combo.cards), by: g.table.seat } : null,
     seats, played: seats.map((i) => !!(g.playedAny && g.playedAny[i])), chain: { qc: quad ? g.straightChain || 0 : 0, sc: quad ? 0 : g.straightChain || 0, list: [] }, opens: 0 };
-  const Wby = {}; for (const i of seats) Wby[i] = i === x ? w.shared : (w.personal && w.personal[names[i]]) || w.shared;
+  const Wby = {}; for (const i of seats) Wby[i] = i === x ? w.self || w.shared : (w.personal && w.personal[names[i]]) || w.shared;
   const cands = SE.getValidMoves(g.hand, { table: g.table && g.table.combo, mustInclude: g.mustInclude, mustInclude3S: g.mustInclude3S }).map((m) => srt(m.cards));
   if (g.table || !cands.length) cands.push(null);
   return { d, hist, Wby, cands };
@@ -1868,7 +1891,7 @@ async function pxVote(x, rank, pw) {
     if (!V || !V.game || !V.game.hand) return;
     const ord = (V.seatOrder || [0, 1, 2, 3]).filter((i) => V.game.active[i]), k = ord.indexOf(x);
     const seats = ord.slice(k).concat(ord.slice(0, k)), names = V.slots.map((q) => q.name);
-    const W = seats.map((i) => (i === x ? pw.shared : (pw.personal && pw.personal[names[i]]) || pw.shared));
+    const W = seats.map((i) => (i === x ? pw.self || pw.shared : (pw.personal && pw.personal[names[i]]) || pw.shared));
     const turn = Math.max(0, seats.indexOf(V.game.turn));
     const r = await new Promise((ok) => { const id = ++pxReq; pxPend.set(id, ok); pxWk().postMessage({ type: 'hand', id, hand: V.game.hand, np: seats.length, turn, W, K: 100, seed: (Math.random() * 2 ** 31) | 0 }); });
     if (r.error || !(r.ev < (PX_WEAK[seats.length] ?? -1.5))) return;
@@ -3034,6 +3057,97 @@ function reviewModal() {
 
 // Ván trong bảng tiền: ai tự bấm "Không chia" (giữ ván) mà vẫn thua → mặt chú hề. Chỉ có ở các ván chơi từ bản này trở đi.
 const clownOf = (h) => (h && h.voteBy != null && h.winner != null && h.voteBy !== h.winner ? h.voteBy : null);
+// Biểu đồ tiền cả phòng theo giờ (mốc 1 tiếng). Ván cũ chưa ghi giờ hết ván → lấy giờ từ bản ghi ván trên Firebase (tải một lần).
+let mtTimes = null, mtLoading = false;
+function loadMoneyTimes() {
+  if (mtTimes || mtLoading) return;
+  if (!T || !T.exportGames) { mtTimes = {}; return; }
+  mtLoading = true;
+  T.exportGames().then((raw) => {
+    mtTimes = {};
+    for (const x of Object.values(raw || {})) { try { const r = JSON.parse(x.d); if (r && r.no) mtTimes[r.no] = r.endAt || r.dealtAt; } catch {} }
+  }).catch(() => { mtTimes = {}; }).finally(() => { mtLoading = false; if (modal === 'ledger') render(); });
+}
+let mcData = null; // dữ liệu biểu đồ đang hiện (cho phần chạm xem số)
+function moneyChart() {
+  const H = S.history || [];
+  if (!H.length) return '';
+  if (H.some((h) => !h.at) && !mtTimes) loadMoneyTimes();
+  if (H.some((h) => !h.at) && !mtTimes) return '<div class="mchart"><p class="cap">Đang tải biểu đồ…</p></div>';
+  // ván không rõ giờ: tính vào ván có giờ kế tiếp
+  const ev = []; let pend = [0, 0, 0, 0];
+  for (const h of H) {
+    pend = pend.map((v, i) => v + (h.delta[i] || 0));
+    const t = h.at || (mtTimes && mtTimes[h.no]);
+    if (t) { ev.push({ t, d: pend }); pend = [0, 0, 0, 0]; }
+  }
+  if (!ev.length) return '';
+  if (pend.some(Boolean)) ev[ev.length - 1].d = ev[ev.length - 1].d.map((v, i) => v + pend[i]);
+  const base = S.ledger.map((v, i) => v - ev.reduce((t, e) => t + e.d[i], 0)); // tiền trước các ván còn lưu
+  const HR = 3600e3, end = Math.max(Date.now(), ev[ev.length - 1].t);
+  const t0 = Math.floor(ev[0].t / HR) * HR - (ev[0].t % HR < 60e3 ? HR : 0);
+  const marks = []; for (let t = t0; t < end; t += HR) marks.push(t);
+  marks.push(end);
+  const seats = [0, 1, 2, 3].filter((i) => S.ledger[i] || H.some((h) => h.active && h.active[i]));
+  let k = 0; const acc = [...base];
+  const series = marks.map((t) => { while (k < ev.length && ev[k].t <= t) { ev[k].d.forEach((v, i) => (acc[i] += v)); k++; } return [...acc]; });
+  // khung vẽ: trái chừa nhãn trục tiền, phải chừa tên + số cuối đường
+  const W = 340, Hh = 214, L = 34, R = 78, Tp = 14, B = 24;
+  let lo = 0, hi = 0; series.forEach((r) => seats.forEach((i) => { lo = Math.min(lo, r[i]); hi = Math.max(hi, r[i]); }));
+  const step = [10e3, 20e3, 50e3, 100e3, 200e3, 500e3, 1e6, 2e6, 5e6, 1e7].find((st) => (hi - lo) / st <= 3) || 2e7;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
+  const x = (t) => L + ((t - marks[0]) / Math.max(1, end - marks[0])) * (W - L - R), y = (v) => Tp + ((hi - v) / (hi - lo)) * (Hh - Tp - B);
+  const kfmt = (v) => (v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v) >= 1e6 ? +(Math.abs(v) / 1e6).toFixed(1) + 'tr' : Math.abs(v) / 1e3 + 'k'}`);
+  let grid = '';
+  for (let v = lo; v <= hi + 1; v += step) grid += `<line class="g${v === 0 ? ' z' : ''}" x1="${L}" x2="${W - R + 4}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end">${kfmt(v)}</text>`;
+  const every = Math.max(1, Math.ceil((marks.length - 1) / 5));
+  marks.slice(0, -1).forEach((t, j) => { if (j % every === 0) grid += `<text class="ax" x="${x(t)}" y="${Hh - 6}" text-anchor="middle">${new Date(t).getHours()}h</text>`; });
+  grid += `<text class="ax" x="${x(end)}" y="${Hh - 6}" text-anchor="middle">nay</text>`;
+  // đường cong mượt không vượt quá số thật (monotone)
+  const curve = (P) => {
+    if (P.length < 3) return 'M' + P.map((p) => p.join(',')).join('L');
+    const n = P.length, d = [], m = [];
+    for (let j = 0; j < n - 1; j++) d.push((P[j + 1][1] - P[j][1]) / (P[j + 1][0] - P[j][0]));
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let j = 1; j < n - 1; j++) m[j] = d[j - 1] * d[j] <= 0 ? 0 : (2 * d[j - 1] * d[j]) / (d[j - 1] + d[j]);
+    let o = `M${P[0][0]},${P[0][1]}`;
+    for (let j = 0; j < n - 1; j++) { const h = (P[j + 1][0] - P[j][0]) / 3; o += `C${(P[j][0] + h).toFixed(1)},${(P[j][1] + m[j] * h).toFixed(1)} ${(P[j + 1][0] - h).toFixed(1)},${(P[j + 1][1] - m[j + 1] * h).toFixed(1)} ${P[j + 1][0]},${P[j + 1][1]}`; }
+    return o;
+  };
+  const me = S.me, order = [...seats].sort((a, b) => (a === me) - (b === me)); // đường của mình vẽ sau cùng (nằm trên)
+  const lines = order.map((i) => {
+    const P = series.map((r, j) => [+x(marks[j]).toFixed(1), +y(r[i]).toFixed(1)]);
+    return `<path class="ln s${i}${i === me ? ' me' : ''}" d="${curve(P)}"/><circle class="end s${i}" cx="${P[P.length - 1][0]}" cy="${P[P.length - 1][1]}" r="4"/>`;
+  }).join('');
+  // nhãn cuối đường: tên + số tiền, dãn ra cho khỏi đè nhau
+  const lab = seats.map((i) => ({ i, v: series[series.length - 1][i], y: y(series[series.length - 1][i]) })).sort((a, b) => a.y - b.y);
+  const GAP = 28, top = Tp + 4, bot = Hh - B;
+  lab.forEach((l, j) => { l.ly = Math.max(l.y, j ? lab[j - 1].ly + GAP : top); });
+  for (let j = lab.length - 1; j >= 0; j--) { const lim = j === lab.length - 1 ? bot : lab[j + 1].ly - GAP; if (lab[j].ly > lim) lab[j].ly = lim; }
+  const lx = x(end) + 10;
+  const labels = lab.map((l) => `<g class="lb"><circle class="s${l.i}" cx="${lx + 3}" cy="${l.ly - 7}" r="3"/><text class="nm" x="${lx + 10}" y="${l.ly - 3.5}">${esc(S.slots[l.i].name)}</text><text class="v ${tone(l.v)}" x="${lx + 10}" y="${l.ly + 9}">${money(l.v)}</text></g>`).join('');
+  mcData = { marks, series, seats, x, y, W, Hh, Tp, B, last: marks.length - 1 };
+  return `<div class="mchart"><div class="mhd"><h3>Biến động tiền</h3><span class="cap">chạm để xem từng giờ</span></div>
+    <div class="mbox"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Biến động tiền theo giờ">${grid}${lines}${labels}<g class="xh"></g></svg><div class="mtip" hidden></div></div></div>`;
+}
+// Chạm / rê trên biểu đồ: vạch dọc ở mốc giờ gần nhất + bảng số của từng người tại mốc đó
+function mcPoint(e) {
+  const svg = e.target.closest && e.target.closest('.mchart svg');
+  if (!svg || !mcData) return;
+  const D = mcData, rc = svg.getBoundingClientRect(), px = ((e.clientX - rc.left) / rc.width) * D.W;
+  let j = 0; D.marks.forEach((t, q) => { if (Math.abs(D.x(t) - px) < Math.abs(D.x(D.marks[j]) - px)) j = q; });
+  const X = D.x(D.marks[j]);
+  svg.querySelector('.xh').innerHTML = `<line x1="${X}" x2="${X}" y1="${D.Tp - 4}" y2="${D.Hh - D.B}"/>` + D.seats.map((i) => `<circle class="s${i}" cx="${X}" cy="${D.y(D.series[j][i])}" r="4.5"/>`).join('');
+  const tip = svg.parentNode.querySelector('.mtip'), d = new Date(D.marks[j]);
+  const when = j === D.last ? 'Hiện tại' : `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}`;
+  const rows = [...D.seats].sort((a, b) => D.series[j][b] - D.series[j][a]).map((i) => `<div><i class="s${i}"></i><span>${esc(S.slots[i].name)}</span><b class="${tone(D.series[j][i])}">${money(D.series[j][i])}</b></div>`).join('');
+  tip.innerHTML = `<div class="t">${when}</div>${rows}`;
+  tip.hidden = false;
+  const left = (X / D.W) * rc.width, w = tip.offsetWidth;
+  tip.style.left = `${Math.max(0, Math.min(rc.width - w, left > rc.width / 2 ? left - w - 12 : left + 12))}px`;
+}
+document.addEventListener('pointerdown', mcPoint);
+document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) mcPoint(e); });
 function ledgerModal() {
   const H = S.history || [];
   const totals = S.slots.map((s, i) => {
@@ -3063,7 +3177,7 @@ function ledgerModal() {
   return `<div class="ov top" data-k="ov-ledger" data-act="closeModal" data-p><div class="panel" data-stop data-p>
     <div class="phead sticky"><h2>Bảng tiền</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     <div class="totals">${totals}</div>
-    ${live}${latest}${olderHtml}
+    ${moneyChart()}${live}${latest}${olderHtml}
   </div></div>`;
 }
 
