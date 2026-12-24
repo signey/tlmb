@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261224b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261224c', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -911,7 +911,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261224b';
+import * as E from './engine.mjs?v=20261224c';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1342,7 +1342,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261224b'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261224c'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -2992,13 +2992,15 @@ function loadOrder() {
 
 // Xem lại bài đã đánh trong ván, theo từng vòng (vòng mới nhất ở trên).
 // Bảng bài đã ra là chức năng ẩn: bấm giữ 3 giây vào tiêu đề "Bài đã đánh" để bật/tắt; máy này nhớ lựa chọn.
+// Tạm ẩn (24/12): tắt hẳn cả bảng lẫn thao tác bấm giữ, kể cả máy đã bật trước đó. Bật lại: GRID_ENABLED = true.
+const GRID_ENABLED = false;
 const GRID_KEY = 'tlmb:grid';
-const gridOn = () => { try { return localStorage.getItem(GRID_KEY) === '1'; } catch { return false; } };
+const gridOn = () => { if (!GRID_ENABLED) return false; try { return localStorage.getItem(GRID_KEY) === '1'; } catch { return false; } };
 {
   let t = null, x0 = 0, y0 = 0;
   const stop = () => { if (t) { clearTimeout(t); t = null; } };
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest || !e.target.closest('.rv-title')) return;
+    if (!GRID_ENABLED || !e.target.closest || !e.target.closest('.rv-title')) return;
     stop(); x0 = e.clientX; y0 = e.clientY;
     t = setTimeout(() => {
       t = null;
@@ -3041,13 +3043,16 @@ function playedGrid() {
   return `<div class="pgrid" data-p><div></div>${[0, 1, 2, 3].map((k) => `<div class="h ${k >= 2 ? 'red' : ''}">${suitSvg(k)}</div>`).join('')}${cells}</div>
     <div class="pg-sum" data-p><span class="live">Chưa ra <b>${left}</b></span>${who.map((i) => `<span style="--pc:var(--p${i})">${nm(i)} đã đánh <b>${cnt[i]}</b></span>`).join('')}</div>`;
 }
+// Tạm ẩn xem lại cả ván: đang đánh chỉ xem được vòng hiện tại; hết ván mới xem lại đủ. Bật lại: REVIEW_ALL = true.
+const REVIEW_ALL = false;
 function reviewModal() {
   const g = S.game;
   const ev = (S.log || []).filter((e) => e.g === S.gameNo && e.round != null);
   const rounds = new Map();
   ev.forEach((e) => { if (!rounds.has(e.round)) rounds.set(e.round, []); rounds.get(e.round).push(e); });
-  const cur = g ? g.round : null;
-  const list = [...rounds.keys()].sort((a, b) => b - a).map((r) => {
+  const cur = g ? g.round || 1 : null;
+  const onlyCur = !REVIEW_ALL && S.phase === 'playing';
+  const list = [...rounds.keys()].filter((r) => !onlyCur || r === cur).sort((a, b) => b - a).map((r) => {
     const rows = rounds.get(r).map((e) => {
       const nm = `<span class="nm">${esc(seatName(e.seat))}</span>`;
       if (e.kind === 'pass') return `<div class="rv">${nm}<span class="pass">${/kẹt 2/.test(e.text) ? 'kẹt 2, nhường mở vòng' : /offline|mất kết nối/.test(e.text) ? 'mất kết nối, bỏ lượt' : /hết giờ/.test(e.text) ? 'bỏ lượt (hết giờ)' : /không có bài/.test(e.text) ? 'bỏ lượt (không có bài)' : 'bỏ lượt'}</span></div>`;
@@ -3062,7 +3067,8 @@ function reviewModal() {
     <div class="phead sticky"><h2 class="rv-title">Bài đã đánh</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
     ${g && g.voteEnd && g.voteEnd.by != null ? `<p class="cap" style="text-align:left;margin:0 0 8px">${esc(seatName(g.voteEnd.by))} chọn <b>không chia lại</b> ván này</p>` : ''}
     ${gridOn() ? playedGrid() : ''}
-    ${list || '<p>Chưa có nước nào.</p>'}
+    ${list || `<p>${onlyCur ? 'Vòng này chưa có nước nào.' : 'Chưa có nước nào.'}</p>`}
+    ${onlyCur && cur > 1 ? '<p class="cap" style="margin-top:10px">Các vòng trước xem lại được khi hết ván.</p>' : ''}
   </div></div>`;
 }
 
