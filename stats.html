@@ -683,7 +683,6 @@ for (const x of await idbAll('games')) S.raw.set(x.id, x);
 { const old = [];
   for (const x of await idbAll('sim')) { if (x.v === 3) S.sim.set(x.key, x); else old.push(x.key); }
   if (old.length && idb) { try { const st2 = idb.transaction('sim', 'readwrite').objectStore('sim'); old.forEach((kk) => st2.delete(kk)); } catch {} } } // bỏ kết quả mô phỏng kiểu cũ
-if (!KS.includes(S.K)) S.K = 12;
 rebuild();
 if (S.T.games.length) { setStatus(`${S.T.games.length} ván đã lưu trên máy · đang tải phần mới…`); renderAll(); }
 load();
