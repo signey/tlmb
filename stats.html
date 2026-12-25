@@ -283,7 +283,6 @@ function renderFilters() {
     <div class="range ${S.rangeOpen ? 'open' : ''}">
       <span class="flab">Từ</span><input type="datetime-local" data-f="r0" value="${toLocalInput(S.range ? S.range[0] : r0)}">
       <span class="flab">đến</span><input type="datetime-local" data-f="r1" value="${toLocalInput(S.range ? S.range[1] : r1)}">
-      <span class="flab">hoặc kéo chọn trên biểu đồ tiền</span>
     </div>`;
 }
 
@@ -315,27 +314,22 @@ function cumChart(gs) {
   gs.forEach((g, i) => { if (i && (g.session !== gs[i - 1].session || g.room !== gs[i - 1].room)) { const x = X(i); sess += `<line x1="${x}" x2="${x}" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.25)" stroke-dasharray="3 3"/>`; if (x - lastLab >= 44 && W - pr - x >= 30) { sess += `<text x="${x + 3}" y="${H - 6}">${hm(g.t0)}</text>`; lastLab = x; } } });
   const lines = seats.map((s, j) => `<polyline fill="none" stroke="${HEX[s]}" stroke-width="2" points="${cum[j].map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>`).join('');
   el.className = 'chart';
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${grid}${sess}${lines}<text x="${pl}" y="${H - 6}">${gs.length ? hm(gs[0].t0) : ''}</text><rect class="brush" x="0" y="${pt}" width="0" height="${H - pt - pb}" fill="rgba(242,193,78,.18)"/><line class="hover" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.5)" visibility="hidden"/></svg><div class="tip" hidden></div>`;
-  const svg = el.querySelector('svg'), br = el.querySelector('.brush'), hv = el.querySelector('.hover'), tip = el.querySelector('.tip');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${grid}${sess}${lines}<text x="${pl}" y="${H - 6}">${gs.length ? hm(gs[0].t0) : ''}</text><line class="hover" y1="${pt}" y2="${H - pb}" stroke="rgba(255,255,255,.5)" visibility="hidden"/></svg><div class="tip" hidden></div>`;
+  const svg = el.querySelector('svg'), hv = el.querySelector('.hover'), tip = el.querySelector('.tip');
   const idxAt = (ev) => { const r = svg.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * W; return Math.max(0, Math.min(gs.length - 1, Math.round(((x - pl) / (W - pl - pr)) * gs.length - 0.5))); };
-  let start = null;
-  svg.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'touch' && !ev.isPrimary) return; start = idxAt(ev); svg.setPointerCapture(ev.pointerId); });
-  svg.addEventListener('pointermove', (ev) => {
+  // Chạm hoặc rê chuột: hiện tiền từng người tới ván đó (đã bỏ kéo chọn khoảng ván)
+  const show = (ev) => {
     const i = idxAt(ev), g = gs[i]; if (!g) return;
     hv.setAttribute('x1', X(i + 0.5)); hv.setAttribute('x2', X(i + 0.5)); hv.setAttribute('visibility', 'visible');
     tip.hidden = false;
     tip.innerHTML = `<b>#${g.no}</b> <span class="mut">${esc(short(g.room))} · ${dm(g.t0)} ${hm(g.t0)}</span><br>${seats.map((s, j) => `${dotp(s)}${pname(s)} ${k(cum[j][i + 1])}`).join('<br>')}`;
     const r = svg.getBoundingClientRect(), px = ((X(i + 0.5)) / W) * r.width;
     tip.style.left = Math.min(r.width - 150, Math.max(0, px + 10)) + 'px'; tip.style.top = '8px';
-    if (start != null) { const a = Math.min(start, i), b = Math.max(start, i); br.setAttribute('x', X(a)); br.setAttribute('width', Math.max(2, X(b + 1) - X(a))); }
-  });
-  svg.addEventListener('pointerleave', () => { hv.setAttribute('visibility', 'hidden'); tip.hidden = true; });
-  svg.addEventListener('pointerup', (ev) => {
-    if (start == null) return;
-    const i = idxAt(ev), a = Math.min(start, i), b = Math.max(start, i); start = null;
-    if (b - a >= 2) { S.range = [gs[a].t0, gs[b].t0]; saveUi(); renderAll(); } else { br.setAttribute('width', 0); }
-  });
-  return { el, legend: `<div class="legend">${seats.map((s) => `<span>${dotp(s)}${pname(s)}</span>`).join('')}<span>Kéo ngang trên biểu đồ để chọn một khoảng ván</span></div>` };
+  };
+  svg.addEventListener('pointerdown', show);
+  svg.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') show(ev); });
+  svg.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { hv.setAttribute('visibility', 'hidden'); tip.hidden = true; } });
+  return { el, legend: `<div class="legend">${seats.map((s) => `<span>${dotp(s)}${pname(s)}</span>`).join('')}<span>Chạm vào biểu đồ để xem từng ván</span></div>` };
 }
 function viewTong(gs) {
   const A = analOf(gs), sm = C.summarize(gs, A);
