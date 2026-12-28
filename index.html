@@ -223,6 +223,8 @@
   .tot .n { font-size: var(--fs-xs); color: var(--muted); }
   .tot .v { font-size: var(--fs-md); font-weight: 750; margin-top: 2px; }
   .tot.me { border-color: rgba(245,196,81,.5); }
+  .tot .pd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+  .tot .pd.s0 { background: var(--p0); } .tot .pd.s1 { background: var(--p1); } .tot .pd.s2 { background: var(--p2); } .tot .pd.s3 { background: var(--p3); }
   .log { font-size: var(--fs-xs); color: var(--muted); max-height: 200px; overflow: auto; border-radius: 12px; background: rgba(0,0,0,.2); padding: 8px 10px; }
   .log div { padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,.05); }
   .log div.k-chop { color: #ffb4b4; } .log div.k-end { color: var(--gold); font-weight: 600; } .log div.k-start { color: var(--ink); }
@@ -3179,7 +3181,7 @@ function moneyChart() {
   const seats = [0, 1, 2, 3].filter((i) => S.ledger[i] || H.some((h) => h.active && h.active[i]));
   const t0 = marks[0], end = marks[marks.length - 1];
   // khung vẽ: trái chừa nhãn trục tiền, phải chừa tên + số cuối đường
-  const W = 340, Hh = 214, L = 34, R = 78, Tp = 14, B = 24;
+  const W = 340, Hh = 200, L = 34, R = 14, Tp = 14, B = 24; // tên + số tiền đã có ở ô tổng phía trên (chấm màu), biểu đồ không nhắc lại
   let lo = 0, hi = 0; series.forEach((r) => seats.forEach((i) => { lo = Math.min(lo, r[i]); hi = Math.max(hi, r[i]); }));
   const step = [10e3, 20e3, 50e3, 100e3, 200e3, 500e3, 1e6, 2e6, 5e6, 1e7].find((st) => (hi - lo) / st <= 3) || 2e7;
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
@@ -3207,13 +3209,7 @@ function moneyChart() {
     const P = series.map((r, j) => [+x(marks[j]).toFixed(1), +y(r[i]).toFixed(1)]);
     return `<path class="ln s${i}${i === me ? ' me' : ''}" d="${curve(P)}"/><circle class="end s${i}" cx="${P[P.length - 1][0]}" cy="${P[P.length - 1][1]}" r="4"/>`;
   }).join('');
-  // nhãn cuối đường: tên + số tiền, dãn ra cho khỏi đè nhau
-  const lab = seats.map((i) => ({ i, v: series[series.length - 1][i], y: y(series[series.length - 1][i]) })).sort((a, b) => a.y - b.y);
-  const GAP = 28, top = Tp + 4, bot = Hh - B;
-  lab.forEach((l, j) => { l.ly = Math.max(l.y, j ? lab[j - 1].ly + GAP : top); });
-  for (let j = lab.length - 1; j >= 0; j--) { const lim = j === lab.length - 1 ? bot : lab[j + 1].ly - GAP; if (lab[j].ly > lim) lab[j].ly = lim; }
-  const lx = x(end) + 10;
-  const labels = lab.map((l) => `<g class="lb"><circle class="s${l.i}" cx="${lx + 3}" cy="${l.ly - 7}" r="3"/><text class="nm" x="${lx + 10}" y="${l.ly - 3.5}">${esc(S.slots[l.i].name)}</text><text class="v ${tone(l.v)}" x="${lx + 10}" y="${l.ly + 9}">${money(l.v)}</text></g>`).join('');
+  const labels = '';
   mcData = { marks, series, seats, x, y, W, Hh, Tp, B, last: marks.length - 1, firstNo: first };
   return `<div class="mchart"><div class="mhd"><h3>Biến động tiền</h3><span class="cap">${first > 1 ? `từ ván ${first} · ` : ''}mỗi ${MC_STEP} ván · chạm để xem</span></div>
     <div class="mbox"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Biến động tiền mỗi ${MC_STEP} ván">${grid}${lines}${labels}<g class="xh"></g></svg><div class="mtip" hidden></div></div></div>`;
@@ -3240,7 +3236,7 @@ function ledgerModal() {
   const H = S.history || [];
   const totals = S.slots.map((s, i) => {
     const v = S.ledger[i];
-    return `<div class="tot ${i === S.me ? 'me' : ''}"><div class="n">${esc(s.name)}</div><div class="v ${tone(v)}">${money(v)}</div></div>`;
+    return `<div class="tot ${i === S.me ? 'me' : ''}"><div class="n"><i class="pd s${i}"></i>${esc(s.name)}</div><div class="v ${tone(v)}">${money(v)}</div></div>`; // chấm màu = màu đường trên biểu đồ
   }).join('');
   const last = H[H.length - 1];
   let latest = '<p class="cap" style="margin:14px 0">Chưa có ván nào kết thúc.</p>';
