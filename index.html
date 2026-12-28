@@ -2365,8 +2365,8 @@ function sendChat(text) {
 if (SIM) window.__chat = { list: () => chat, add: (...a) => { addChat(...a); if (chatOpen) updateChatMsgs(); }, reset: () => { chat = []; unread = 0; bubbles.clear(); }, setUnread: (n) => { unread = n; } };
 const chatBtn = (cls = 'btn ibtn-lg') => `<button class="${cls} chat-btn" data-act="chat" data-p="a" aria-label="Chat" style="position:relative">${icon('chat')}${unread ? `<span class="n">${unread}</span>` : ''}</button>`;
 // ===== Trêu người "vờ vịt nghĩ ngợi" =====
-// Chỉ dựa trên thông tin công khai (lá đã ra + số lá trên tay), không dùng bài thật của ai: nếu trong các lá chưa ra
-// không thể có bộ nào chặn được bài trên bàn với số lá người đó đang cầm (vd. sảnh Q-K-A, sảnh 10-J-Q cùng chất, bộ dài hơn số lá còn lại…)
+// Chỉ trêu khi chắc chắn không ai chặn được trong mọi tình huống, không cần nhớ bài đã ra và không dùng bài thật của ai:
+// chỉ xét bộ trên bàn + số lá người đó đang cầm (vd. sảnh Q-K-A, sảnh 10-J-Q cùng chất, bộ dài hơn số lá còn lại, A lẻ khi còn 1 lá…)
 // mà người đó vẫn ngồi nghĩ quá 4 giây thì người vừa đánh bộ đó "nói" câu trêu (bong bóng ở ghế người đánh). Máy vẫn để đủ 10 giây rồi mới tự bỏ lượt như cũ.
 const TEASE = 'Có chặt được đâu mà vờ vịt nghĩ ngợi', TEASE_AFTER = 4000;
 let teaseKey = '';
@@ -2405,9 +2405,9 @@ function teaseCheck() {
   const key = `${S.gameNo}:${g.turn}:${g.turnExpiresAt}`;
   if (key === teaseKey || Date.now() - (g.turnExpiresAt - E.TURN_MS) < TEASE_AFTER) return;
   teaseKey = key;
-  const seen = new Set();
-  for (const e of S.log || []) if (e.g === S.gameNo && e.cards && (e.kind === 'play' || e.kind === 'chop')) e.cards.forEach((c) => seen.add(c));
-  const pool = []; for (let c = 0; c < 52; c++) if (!seen.has(c)) pool.push(c);
+  // Chỉ dựa vào điều luôn đúng, không cần nhớ bài: coi như mọi lá trừ các lá đang nằm trên bàn đều có thể còn trong tay người đó.
+  const onTable = new Set(g.table.combo.cards);
+  const pool = []; for (let c = 0; c < 52; c++) if (!onTable.has(c)) pool.push(c);
   if (canAnyoneBeat(g.table.combo, pool, g.counts[g.turn])) return;
   const by = g.table.seat != null ? g.table.seat : g.lastSeat; // người vừa đánh bộ đó nói, không phải người đang nghĩ
   if (by == null || by === g.turn) return;
