@@ -3224,7 +3224,7 @@ function mcPoint(e) {
   svg.querySelector('.xh').innerHTML = `<line x1="${X}" x2="${X}" y1="${D.Tp - 4}" y2="${D.Hh - D.B}"/>` + D.seats.map((i) => `<circle class="s${i}" cx="${X}" cy="${D.y(D.series[j][i])}" r="4.5"/>`).join('');
   const tip = svg.parentNode.querySelector('.mtip');
   const when = j === 0 ? (D.firstNo > 1 ? `Trước ván ${D.firstNo}` : 'Đầu phòng') : `Sau ván ${D.marks[j]}${j === D.last ? ' · hiện tại' : ''}`;
-  const rows = [...D.seats].sort((a, b) => D.series[j][b] - D.series[j][a]).map((i) => `<div><i class="s${i}"></i><span>${esc(S.slots[i].name)}</span><b class="${tone(D.series[j][i])}">${money(D.series[j][i])}</b></div>`).join('');
+  const rows = D.seats.map((i) => /* thứ tự cố định như các ô tổng phía trên */ `<div><i class="s${i}"></i><span>${esc(S.slots[i].name)}</span><b class="${tone(D.series[j][i])}">${money(D.series[j][i])}</b></div>`).join('');
   tip.innerHTML = `<div class="t">${when}</div>${rows}`;
   tip.hidden = false;
   const left = (X / D.W) * rc.width, w = tip.offsetWidth;
