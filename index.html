@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261224c', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261228a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -912,7 +912,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261224c';
+import * as E from './engine.mjs?v=20261228a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1343,7 +1343,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261224c'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261228a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1397,7 +1397,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
     const write = () => {
       D.set(recRef(no), val).catch(() => {});
       // sổ tiền từng ván cho biểu đồ và bảng các ván trước (không giới hạn 100 ván như trong phòng)
-      if (h) D.set(D.ref(db, `money/${ROOM}/${String(no).padStart(6, '0')}`), { at: val.at, d: JSON.stringify({ d: h.delta, w: h.winner, a: (h.active || []).reduce((m, x, i) => m | (x ? 1 << i : 0), 0), v: h.voteBy ?? null, m: h.miss || null, q: h.settlement && h.settlement.instant ? 1 : 0 }) }).catch(() => {});
+      if (h) D.set(D.ref(db, `money/${ROOM}/${String(no).padStart(6, '0')}`), { at: val.at, d: JSON.stringify({ d: h.delta, w: h.winner, a: (h.active || []).reduce((m, x, i) => m | (x ? 1 << i : 0), 0), v: h.voteBy ?? null, m: h.miss || null, q: h.q || (h.settlement && h.settlement.instant) ? 1 : 0 }) }).catch(() => {});
     };
     if (lead) write(); else setTimeout(write, 3000 + Math.random() * 2000);
   }
@@ -2365,7 +2365,7 @@ const chatBtn = (cls = 'btn ibtn-lg') => `<button class="${cls} chat-btn" data-a
 // ===== Trêu người "vờ vịt nghĩ ngợi" =====
 // Chỉ dựa trên thông tin công khai (lá đã ra + số lá trên tay), không dùng bài thật của ai: nếu trong các lá chưa ra
 // không thể có bộ nào chặn được bài trên bàn với số lá người đó đang cầm (vd. sảnh Q-K-A, sảnh 10-J-Q cùng chất, bộ dài hơn số lá còn lại…)
-// mà người đó vẫn ngồi nghĩ quá 4 giây thì hiện câu trêu ở ghế họ. Máy vẫn để đủ 10 giây rồi mới tự bỏ lượt như cũ.
+// mà người đó vẫn ngồi nghĩ quá 4 giây thì người vừa đánh bộ đó "nói" câu trêu (bong bóng ở ghế người đánh). Máy vẫn để đủ 10 giây rồi mới tự bỏ lượt như cũ.
 const TEASE = 'Có chặt được đâu mà vờ vịt nghĩ ngợi', TEASE_AFTER = 4000;
 let teaseKey = '';
 function canAnyoneBeat(t, pool, n) {
@@ -2407,7 +2407,9 @@ function teaseCheck() {
   for (const e of S.log || []) if (e.g === S.gameNo && e.cards && (e.kind === 'play' || e.kind === 'chop')) e.cards.forEach((c) => seen.add(c));
   const pool = []; for (let c = 0; c < 52; c++) if (!seen.has(c)) pool.push(c);
   if (canAnyoneBeat(g.table.combo, pool, g.counts[g.turn])) return;
-  bubbles.set(g.turn, { at: Date.now(), text: TEASE });
+  const by = g.table.seat != null ? g.table.seat : g.lastSeat; // người vừa đánh bộ đó nói, không phải người đang nghĩ
+  if (by == null || by === g.turn) return;
+  bubbles.set(by, { at: Date.now(), text: TEASE });
   render();
 }
 function bubbleHtml(seat) {
@@ -3123,7 +3125,15 @@ function reviewModal() {
 }
 
 // Ván trong bảng tiền: ai tự bấm "Không chia" (giữ ván) mà vẫn thua → mặt chú hề. Chỉ có ở các ván chơi từ bản này trở đi.
-const tq2 = (h) => !!(h && (h.q || (h.settlement && h.settlement.instant)));
+// Ván tới trắng: cờ q trong phòng (từ 28/12) hoặc kết quả ván còn giữ, cờ q trong sổ tiền; không có thì đoán qua tiền:
+// từ 2 người thua trở lên và ai cũng mất đúng 13 lá (ván thường 13 lá chưa đánh là cóng, mất gấp đôi).
+const tq2 = (h) => {
+  if (!h) return false;
+  const lg = mtLog.get(h.no);
+  if (h.q || (h.settlement && h.settlement.instant) || (lg && lg.q)) return true;
+  const lose = (h.delta || []).filter((x) => x < 0);
+  return lose.length >= 2 && lose.every((x) => x === -13 * E.MONEY_PER_CARD);
+};
 const clownOf = (h) => (h && h.voteBy != null && h.winner != null && h.voteBy !== h.winner ? h.voteBy : null);
 // Biểu đồ tiền cả phòng theo giờ (mốc 1 tiếng). Ván cũ chưa ghi giờ hết ván → lấy giờ từ bản ghi ván trên Firebase (tải một lần).
 let mtTimes = null, mtLog = new Map(), mtLoading = false; // mtTimes: số ván → giờ hết ván; mtLog: sổ tiền từng ván của phòng (đủ mọi ván từ khi có sổ)

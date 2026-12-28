@@ -329,7 +329,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261224c';
+export const APP_V = '20261228a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -930,7 +930,7 @@ export class RoomStateMachine {
     // chỉ ván gần nhất giữ chi tiết (settlement, chặt); ván cũ chỉ còn tiền mỗi người
     this.history.forEach((h) => { delete h.settlement; delete h.chops; });
     const ms = g.missed || null;
-    this.history.push({ no: this.gameNo, at: now, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops, voteBy: g.voteEnd ? g.voteEnd.by : null, miss: ms ? [ms.seat, ms.gain] : null });
+    this.history.push({ no: this.gameNo, at: now, winner, opener: g.opener, active: g.active, delta: this.ledger.map((v, i) => v - base[i]), settlement: g.settlement, chops: g.chops, voteBy: g.voteEnd ? g.voteEnd.by : null, miss: ms ? [ms.seat, ms.gain] : null, ...(g.instant ? { q: 1 } : {}) }); // q: tới trắng (giữ lại sau khi bỏ settlement của ván cũ)
     if (ms) {
       this.bump({ kind: 'miss', seat: ms.seat, text: `😱 Ghế ${this.name(ms.seat)} có tứ quý 2 · bỏ lỡ tới trắng ${formatMoney(ms.gain).replace('+', '')}` });
       if (!this.slots[ms.seat].online) { // không có mặt lúc hết ván → báo khi vào lại (có mặt thì đã thấy tận mắt)
