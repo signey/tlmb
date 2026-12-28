@@ -90,6 +90,7 @@
   .keepm.yes { color: #ffd98a; } .keepm.mute { color: #c3c9d3; }
   table.money .clown { font-size: .9em; margin-right: 2px; }
   table.money td { white-space: nowrap; }
+  table.money td.tq2, table.money td.tq2 span { color: var(--gold); font-weight: 800; } /* người tới trắng */
   .ring { height: 3px; border-radius: 2px; background: linear-gradient(90deg,var(--gold2),var(--gold)); margin-top: 7px; transform-origin: 0 50%; will-change: transform; }
 
   .table { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; text-align: center; min-height: 120px;
@@ -1395,7 +1396,8 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
     const h = sm.history.find((x) => x.no === no);
     const write = () => {
       D.set(recRef(no), val).catch(() => {});
-      if (h) D.set(D.ref(db, `money/${ROOM}/${String(no).padStart(6, '0')}`), { at: val.at, d: JSON.stringify(h.delta) }).catch(() => {}); // sổ tiền từng ván cho biểu đồ (không giới hạn 100 ván như trong phòng)
+      // sổ tiền từng ván cho biểu đồ và bảng các ván trước (không giới hạn 100 ván như trong phòng)
+      if (h) D.set(D.ref(db, `money/${ROOM}/${String(no).padStart(6, '0')}`), { at: val.at, d: JSON.stringify({ d: h.delta, w: h.winner, a: (h.active || []).reduce((m, x, i) => m | (x ? 1 << i : 0), 0), v: h.voteBy ?? null, m: h.miss || null, q: h.settlement && h.settlement.instant ? 1 : 0 }) }).catch(() => {});
     };
     if (lead) write(); else setTimeout(write, 3000 + Math.random() * 2000);
   }
@@ -3073,23 +3075,33 @@ function reviewModal() {
 }
 
 // Ván trong bảng tiền: ai tự bấm "Không chia" (giữ ván) mà vẫn thua → mặt chú hề. Chỉ có ở các ván chơi từ bản này trở đi.
+const tq2 = (h) => !!(h && (h.q || (h.settlement && h.settlement.instant)));
 const clownOf = (h) => (h && h.voteBy != null && h.winner != null && h.voteBy !== h.winner ? h.voteBy : null);
 // Biểu đồ tiền cả phòng theo giờ (mốc 1 tiếng). Ván cũ chưa ghi giờ hết ván → lấy giờ từ bản ghi ván trên Firebase (tải một lần).
-let mtTimes = null, mtExtra = [], mtLoading = false; // mtTimes: số ván → giờ hết ván; mtExtra: ván cũ hơn 100 ván phòng còn giữ (từ sổ tiền)
+let mtTimes = null, mtLog = new Map(), mtLoading = false; // mtTimes: số ván → giờ hết ván; mtLog: sổ tiền từng ván của phòng (đủ mọi ván từ khi có sổ)
 function loadMoneyTimes() {
   if (mtTimes || mtLoading) return;
   if (!T || !T.moneyLog) { mtTimes = {}; return; }
   mtLoading = true;
-  const H = S.history || [], have = new Set(H.map((h) => h.no));
+  const H = S.history || [];
   Promise.all([T.moneyLog().catch(() => ({})), T.gameTimes(H.filter((h) => !h.at).map((h) => h.no)).catch(() => ({}))]).then(([ml, gt]) => {
-    mtTimes = { ...gt }; mtExtra = [];
+    mtTimes = { ...gt };
     for (const [k, v] of Object.entries(ml || {})) {
-      const no = +k; let d = null; try { d = JSON.parse(v.d); } catch {}
-      if (!no || !v.at) continue;
-      if (have.has(no)) { if (!mtTimes[no]) mtTimes[no] = v.at; } else if (Array.isArray(d) && no < Math.min(...have)) mtExtra.push({ no, at: v.at, delta: d });
+      const no = +k; let o = null; try { o = JSON.parse(v.d); } catch {}
+      if (!no || !v.at || !o) continue;
+      if (!mtTimes[no]) mtTimes[no] = v.at;
+      if (Array.isArray(o)) { // sổ kiểu đầu (chỉ có tiền): người thắng là người được nhiều nhất, ai 0 coi như nghỉ
+        const mx = Math.max(...o), lose = o.filter((x) => x < 0);
+        const q = lose.length >= 2 && lose.every((x) => x === -13 * E.MONEY_PER_CARD); // tới trắng: mọi người thua đúng 13 lá, không cóng
+        mtLog.set(no, { no, at: v.at, delta: o, winner: mx > 0 ? o.indexOf(mx) : null, active: o.map((x) => x !== 0), q });
+      } else if (Array.isArray(o.d)) mtLog.set(no, { no, at: v.at, delta: o.d, winner: o.w ?? null, active: o.d.map((_, i) => !!(o.a & (1 << i))), voteBy: o.v ?? null, miss: o.m || null, q: !!o.q });
     }
-    mtExtra.sort((a, b) => a.no - b.no);
   }).finally(() => { mtTimes = mtTimes || {}; mtLoading = false; if (modal === 'ledger') render(); });
+}
+// Mọi ván biết được của phòng, cũ → mới: các ván cũ hơn 100 ván phòng còn giữ lấy từ sổ tiền, còn lại lấy từ phòng.
+function allGames() {
+  const H = S.history || [], lo = H.length ? H[0].no : Infinity;
+  return [...[...mtLog.values()].filter((e) => e.no < lo).sort((a, b) => a.no - b.no), ...H];
 }
 let mcData = null; // dữ liệu biểu đồ đang hiện (cho phần chạm xem số)
 function moneyChart() {
@@ -3100,7 +3112,7 @@ function moneyChart() {
   // Ván không rõ giờ (chơi trước khi game lưu giờ hết ván): trước ván có giờ đầu tiên thì gộp vào số tiền khởi điểm;
   // xen giữa thì tính vào ván có giờ kế tiếp.
   const ev = []; let pend = [0, 0, 0, 0];
-  for (const h of [...mtExtra, ...H]) {
+  for (const h of allGames()) {
     pend = pend.map((v, i) => v + (h.delta[i] || 0));
     const t = h.at || (mtTimes && mtTimes[h.no]);
     if (t) { ev.push({ t, d: ev.length ? pend : [...h.delta], no: h.no }); pend = [0, 0, 0, 0]; }
@@ -3192,12 +3204,13 @@ function ledgerModal() {
       <button class="disc ${lopen ? 'open' : ''}" data-act="toggleRow" data-k="${lk}" data-open="${lopen ? 1 : 0}"><span>Nhật ký ván ${last.no} · ${ev.length} nước</span><span class="chev">${icon('chev')}</span></button>
       ${lopen ? `<div class="log">${ev.map((e) => `<div class="k-${e.kind}">${esc(e.text)}</div>`).join('') || 'Không còn nhật ký'}</div>` : ''}`;
   }
-  const older = H.slice(0, -1).reverse();
+  if (!mtTimes) loadMoneyTimes();
+  const older = allGames().slice(0, -1).reverse();
   const cell = (v) => `<span class="${tone(v)}">${money(v)}</span>`;
   const legend = [older.some((h) => clownOf(h) != null) ? '🤡 = chọn không chia mà vẫn thua' : '', older.some((h) => h.miss) ? '😭 = nghỉ đúng ván có tứ quý 2' : ''].filter(Boolean).join('<br>');
   const olderHtml = older.length ? `<h3>Các ván trước</h3>${legend ? `<p class="cap" style="text-align:left;margin:-4px 0 8px">${legend}</p>` : ''}
     <table class="money"><tr><th>Ván</th>${S.slots.map((s) => `<th>${esc(s.name)}</th>`).join('')}</tr>
-    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? `<td class="mini">${h.miss && h.miss[0] === i ? `<span class="clown" title="Bỏ lỡ tới trắng ${moneyAbs(h.miss[1])}">😭</span>` : ''}nghỉ</td>` : `<td class="${h.winner === i ? 'w' : ''}">${h.winner === i ? '★ ' : ''}${clownOf(h) === i ? '<span class="clown" title="Không chia lại mà vẫn thua">🤡</span>' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
+    ${older.map((h) => `<tr><td>${h.no}${h.winner == null ? ' <span class="mini">hòa</span>' : ''}</td>${h.delta.map((v, i) => h.active && !h.active[i] ? `<td class="mini">${h.miss && h.miss[0] === i ? `<span class="clown" title="Bỏ lỡ tới trắng ${moneyAbs(h.miss[1])}">😭</span>` : ''}nghỉ</td>` : `<td class="${h.winner === i ? 'w' : ''}${h.winner === i && tq2(h) ? ' tq2' : ''}"${h.winner === i && tq2(h) ? ' title="Tới trắng"' : ''}>${h.winner === i ? '★ ' : ''}${clownOf(h) === i ? '<span class="clown" title="Không chia lại mà vẫn thua">🤡</span>' : ''}${cell(v)}</td>`).join('')}</tr>`).join('')}
     </table>` : '';
   const live = S.phase === 'playing' ? `<p class="cap" style="text-align:left">Ván ${S.gameNo}: đã cộng tiền chặt, tiền bài cộng khi hết ván.</p>` : '';
   return `<div class="ov top" data-k="ov-ledger" data-act="closeModal" data-p><div class="panel" data-stop data-p>
