@@ -1970,7 +1970,7 @@ async function pxFor(x) {
   document.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); }, { passive: true });
   ['pointerup', 'pointercancel'].forEach((k) => document.addEventListener(k, stop, { capture: true, passive: true }));
 }
-const PX_TALK = { win: ['Bắt', 'Haha'], hit: ['Đỏ thật', 'Vờ vịt hỏi han'], near: ['Chặt không nó về'], done: ['Bỏ ngay'] };
+const PX_TALK = { win: ['Bắt', 'Haha'], hit: ['Đỏ thật', 'Vờ vịt nghĩ ngợi'], near: ['Chặt không nó về'], done: ['Bỏ ngay'] };
 const PX_P = { win: 0.35, hit: 0.35, near: 0.25, done: 0.12 };
 let pxLastSay = 0;
 const pxSaid = new Map();
@@ -2336,7 +2336,7 @@ let openRows = new Map(); // khóa dòng → mở/đóng (danh sách người ch
 
 // ===== Chat (bản thử: dữ liệu cục bộ) =====
 const REACTS = ['😂', '😡', '👏', '😱', '🙏', '🔥']; // không còn nút bấm, chỉ để tin chỉ có 1 emoji này hiện to
-const PHRASES = ['Đỏ thật', 'Bỏ ngay', 'Chặt không nó về', 'Vờ vịt hỏi han', 'Haha', 'Bắt'];
+const PHRASES = ['Đỏ thật', 'Bỏ ngay', 'Chặt không nó về', 'Vờ vịt nghĩ ngợi', 'Haha', 'Bắt'];
 let chat = [], unread = 0, bubbles = new Map(); // bubbles: seat → { text, emo, at }
 const BUB_MS = 3000;
 const bubMs = (text) => Math.min(6000, BUB_MS + Math.max(0, [...text].length - 20) * 60);
@@ -2362,6 +2362,54 @@ function sendChat(text) {
 }
 if (SIM) window.__chat = { list: () => chat, add: (...a) => { addChat(...a); if (chatOpen) updateChatMsgs(); }, reset: () => { chat = []; unread = 0; bubbles.clear(); }, setUnread: (n) => { unread = n; } };
 const chatBtn = (cls = 'btn ibtn-lg') => `<button class="${cls} chat-btn" data-act="chat" data-p="a" aria-label="Chat" style="position:relative">${icon('chat')}${unread ? `<span class="n">${unread}</span>` : ''}</button>`;
+// ===== Trêu người "vờ vịt nghĩ ngợi" =====
+// Chỉ dựa trên thông tin công khai (lá đã ra + số lá trên tay), không dùng bài thật của ai: nếu trong các lá chưa ra
+// không thể có bộ nào chặn được bài trên bàn với số lá người đó đang cầm (vd. sảnh Q-K-A, sảnh 10-J-Q cùng chất, bộ dài hơn số lá còn lại…)
+// mà người đó vẫn ngồi nghĩ quá 4 giây thì hiện câu trêu ở ghế họ. Máy vẫn để đủ 10 giây rồi mới tự bỏ lượt như cũ.
+const TEASE = 'Có chặt được đâu mà vờ vịt nghĩ ngợi', TEASE_AFTER = 4000;
+let teaseKey = '';
+function canAnyoneBeat(t, pool, n) {
+  const has = new Set(pool), two = (c) => E.isTwo(c), R = (c) => c >> 2, S4 = (c) => c & 3, card = (r, su) => r * 4 + su;
+  const ok = (cards) => cards.length <= n && cards.every((c) => has.has(c)) && !(cards.length === n && cards.some(two)); // không được về bằng 2
+  const quads = []; /* không có tứ quý 2: ai được chia tứ quý 2 thì đã tới trắng */ for (let r = 0; r < 12; r++) { const q = [0, 1, 2, 3].map((su) => card(r, su)); if (q.every((c) => has.has(c))) quads.push({ r, q }); }
+  const twos = pool.filter(two);
+  if (t.type === 'single') {
+    if (two(t.top)) return twos.some((c) => c > t.top && ok([c])) || quads.some((x) => ok(x.q));
+    return twos.some((c) => ok([c])) || pool.some((c) => !two(c) && S4(c) === S4(t.top) && R(c) > t.rank && ok([c]));
+  }
+  if (t.type === 'pair' || t.type === 'triple') {
+    const k = t.cards.length, sameSuits = (r) => t.suits.map((su) => card(r, su));
+    if (two(t.top)) {
+      if (t.type === 'triple') return false;
+      if (twos.filter((c) => c > t.top).length && twos.length >= 2) for (let a = 0; a < twos.length; a++) for (let b = a + 1; b < twos.length; b++) if (Math.max(twos[a], twos[b]) > t.top && ok([twos[a], twos[b]])) return true;
+      for (let a = 0; a < quads.length; a++) for (let b = a + 1; b < quads.length; b++) if (ok([...quads[a].q, ...quads[b].q])) return true;
+      return false;
+    }
+    if (twos.length >= k && k <= n && !(k === n)) return true; // đôi 2 / sám 2 chặn mọi đôi / sám (không được về bằng 2)
+    for (let r = t.rank + 1; r < 12; r++) if (ok(sameSuits(r))) return true;
+    return false;
+  }
+  if (t.type === 'quad') return quads.some((x) => x.r > t.rank && ok(x.q));
+  if (t.type === 'straight') {
+    for (let top = t.rank + 1; top <= 11; top++) { const cs = []; for (let r = top - t.len + 1; r <= top; r++) cs.push(card(r, t.suit)); if (ok(cs)) return true; }
+    return false;
+  }
+  if (t.type === 'doubleQuad') { for (let a = 0; a < quads.length; a++) for (let b = a + 1; b < quads.length; b++) if (Math.max(quads[a].r, quads[b].r) > t.rank && ok([...quads[a].q, ...quads[b].q])) return true; return false; }
+  return true;
+}
+function teaseCheck() {
+  const g = S && S.game;
+  if (!g || S.phase !== 'playing' || g.vote || g.paused || !g.table || g.turn == null || !g.turnExpiresAt) return;
+  const key = `${S.gameNo}:${g.turn}:${g.turnExpiresAt}`;
+  if (key === teaseKey || Date.now() - (g.turnExpiresAt - E.TURN_MS) < TEASE_AFTER) return;
+  teaseKey = key;
+  const seen = new Set();
+  for (const e of S.log || []) if (e.g === S.gameNo && e.cards && (e.kind === 'play' || e.kind === 'chop')) e.cards.forEach((c) => seen.add(c));
+  const pool = []; for (let c = 0; c < 52; c++) if (!seen.has(c)) pool.push(c);
+  if (canAnyoneBeat(g.table.combo, pool, g.counts[g.turn])) return;
+  bubbles.set(g.turn, { at: Date.now(), text: TEASE });
+  render();
+}
 function bubbleHtml(seat) {
   const b = bubbles.get(seat);
   if (!b) return '';
@@ -3309,7 +3357,7 @@ function tickTimers() {
     remindedFor = g.turnExpiresAt; buzz([60, 80, 60]); ting(2);
   }
 }
-setInterval(() => { tickTimers(); if (nxLayer.__h || (S && S.phase === 'roundEnd')) renderNx(); }, 200);
+setInterval(() => { tickTimers(); teaseCheck(); if (nxLayer.__h || (S && S.phase === 'roundEnd')) renderNx(); }, 200);
 
 function shareRoom() {
   const url = location.origin + location.pathname + (ROOM !== 'tlmb-fixed-4p' ? `?room=${encodeURIComponent(ROOM)}` : '');
