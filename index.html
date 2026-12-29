@@ -1124,7 +1124,8 @@ function startInsta() {
   insta.resultAt = insta.revealAt + SUMMON_MS;
   setTimeout(() => {
     if (!insta || insta.id !== id || !S || dealId(S) !== id) return;
-    summonFx(insta.resultAt);
+    try { summonFx(insta.resultAt); } catch (e) { console.error(e); document.querySelectorAll('.summon').forEach((x) => x.remove()); }
+    render(); // tắt thẻ "Chia lại?" giả dưới màn tối
   }, Math.max(0, insta.revealAt - Date.now()));
   setTimeout(() => {
     if (!insta || insta.id !== id || !S || dealId(S) !== id) return;
@@ -2728,8 +2729,18 @@ function voteTag(seat) {
   return null;
 }
 // Bỏ phiếu chia lại sau khi chia bài: { voters:[ghế], votes:{ghế:true|false}, sec, result?:'yes'|'no', by? }
+// Tới trắng đang diễn (chia bài + triệu hồi): giả y như ván thường đang chọn chia lại (thẻ "Chia lại?", đồng hồ,
+// nút Chia lại / Không chia), để lúc bài vừa lên tay không ai nhận ra trước. Bấm nút chỉ đổi trên máy mình, không gửi đi.
+function fakeVote() {
+  const g = S && S.game;
+  if (!g || S.phase !== 'roundEnd' || !g.settlement || !g.settlement.instant || !insta || instaStage() > 1) return null;
+  if (!insta.fake) insta.fake = { fake: true, voters: [0, 1, 2, 3].filter((i) => !g.active || g.active[i]), votes: {},
+    until: (g.dealtAt || Date.now()) + E.DEAL_ANIM_MS + (g.reseated ? E.SEAT_ANNOUNCE_MS : 0) + E.REDEAL_VOTE_MS };
+  return insta.fake;
+}
 function curVote() {
   const g = S && S.game;
+  const fv = fakeVote(); if (fv) return fv;
   if (!g || S.phase !== 'playing') return null;
   if (g.vote) return g.vote;
   if (g.voteEnd && !g.table && now() - g.voteEnd.at < E.VOTE_RESULT_MS) return { result: 'no', by: g.voteEnd.by, voters: [], votes: {} };
@@ -2752,7 +2763,8 @@ function board() {
   // vị trí trên màn hình theo thứ tự ngồi (người kế tiếp ngồi bên phải)
   const ord = S.seatOrder || [0, 1, 2, 3], mp = ord.indexOf(me);
   const right = ord[(mp + 1) % 4], top = ord[(mp + 2) % 4], left = ord[(mp + 3) % 4];
-  const playing = S.phase === 'playing';
+  const fake = !!(vote && vote.fake);
+  const playing = S.phase === 'playing' || fake;
   const myTurn = playing && g.turn === me && !vote;
   const moves = myMoves();
   const filtered = SE.filterBySelection(moves, [...selected]);
@@ -2820,7 +2832,7 @@ function board() {
 
   return `<div class="board ${playing ? '' : 'ended'}" data-p>
       ${oppHtml(top, 'top')}${oppHtml(left, 'left')}
-      <div class="table tap ${S.phase === 'roundEnd' ? 'final' : ''}" data-act="review" data-p>${tableHtml}</div>
+      <div class="table tap ${S.phase === 'roundEnd' && !fake ? 'final' : ''}" data-act="review" data-p>${tableHtml}</div>
       ${oppHtml(right, 'right')}
       <button class="fab" data-act="chat" aria-label="Chat">${icon('chat')}${unread ? `<span class="n">${unread}</span>` : ''}</button>
     </div>
@@ -2828,7 +2840,7 @@ function board() {
     ${playing ? `<div class="sugg" data-p>${sugg}</div>` : ''}
     ${sitout && playing ? watchCard() : `<div class="hand" data-k="hand-${dealId(S)}" data-p>${bubbleHtml(me)}${(() => { const sh = shameOf(); return sh && sh.seat === me ? shameHtml(sh, true) : ''; })()}${(() => { const ms = missedOf(); return ms && ms.seat === me ? `<div class="miss-me"><div class="cards-row">${ms.twos.map((c) => cardHtml(c, 'two')).join('')}</div><div class="shame miss big">😱 Bạn bỏ lỡ ${moneyAbs(ms.gain)}</div><div class="t">Ghế bạn có tứ quý 2 · vào chơi là tới trắng</div></div>` : ''; })()}${handHtml}</div>`}
     <div class="hand-meta ${nLeft <= 2 && playing ? 'low' : ''}" data-p="a">${meta}</div>
-    ${S.phase === 'roundEnd' ? (ist < 2 ? resultBar().replace('class="resbar', 'class="resbar pre') : resultBar()) : sitout ? '' : vote ? voteActions(vote) : `<div class="actions" data-p>
+    ${fake ? (sitout ? '' : voteActions(vote)) : S.phase === 'roundEnd' ? (ist < 2 ? resultBar().replace('class="resbar', 'class="resbar pre') : resultBar()) : sitout ? '' : vote ? voteActions(vote) : `<div class="actions" data-p>
       <button class="btn" data-act="sort" data-p="a">${sortMode === 'rank' ? 'Xếp chất' : 'Xếp số'}</button>
       <button class="btn ${pending === 'pass' ? 'busy' : ''}" data-act="pass" data-p="a" ${canPass && !pending ? '' : 'disabled'}>Bỏ lượt</button>
       <button class="btn primary ${pending === 'play' ? 'busy' : ''}" data-act="play" data-p="a" ${exact && !offline && !pending ? '' : 'disabled'}>${pending === 'play' ? 'Đang gửi' : `Đánh${exact ? ` · ${exact.cards.length} lá` : ''}`}</button>
@@ -3310,6 +3322,7 @@ function timerNow() {
   const g = S && S.game;
   if (S && S.phase === 'lobby' && S.lobbyAsk && S.lobbyAsk.until != null) { const remain = Math.max(0, S.lobbyAsk.until - now()); return { remain, pct: Math.min(100, (remain / E.LOBBY_ASK_MS) * 100), auto: false, next: true, lobby: true }; }
   if (S && S.phase === 'roundEnd' && S.nextAsk) { const remain = Math.max(0, S.nextAsk.until - now()); return { remain, pct: Math.min(100, (remain / E.NEXT_ASK_MS) * 100), auto: false, next: true }; }
+  const fv = fakeVote(); if (fv) { const remain = Math.max(0, fv.until - now()); return { remain, pct: Math.min(100, (remain / E.REDEAL_VOTE_MS) * 100), auto: false, vote: true, fake: true }; }
   if (!g || S.phase !== 'playing') return { remain: 0, pct: 0, auto: false };
   // đang chờ tự bỏ lượt: đồng hồ đếm theo mốc tự bỏ (10s) thay vì cả lượt
   if (g.vote) { const remain = Math.max(0, g.vote.until - now()); return { remain, pct: Math.min(100, (remain / E.REDEAL_VOTE_MS) * 100), auto: false, vote: true }; }
@@ -3324,9 +3337,9 @@ const barHtml = () => '<div class="bar"><div data-bar></div></div>'; // thanh ch
 function syncTimerAnims() {
   const els = document.querySelectorAll('[data-ring],[data-bar]');
   if (!els.length) return;
-  const g = S && S.game, t = timerNow(), play = !!(g && S.phase === 'playing') || !!t.next;
+  const g = S && S.game, t = timerNow(), play = !!(g && S.phase === 'playing') || !!t.next || !!t.fake;
   const total = t.lobby ? E.LOBBY_ASK_MS : t.next ? E.NEXT_ASK_MS : t.vote ? E.REDEAL_VOTE_MS : t.auto ? E.AUTOPASS_MS : E.TURN_MS;
-  const key = !play ? 'x' : t.lobby ? 'l' + S.lobbyAsk.until : t.next ? 'n' + S.nextAsk.until : g.paused ? 'p' + t.remain : t.vote ? 'v' + g.vote.until : (t.auto ? 'a' + g.autoPassAt : 't' + g.turnExpiresAt);
+  const key = !play ? 'x' : t.lobby ? 'l' + S.lobbyAsk.until : t.next ? 'n' + S.nextAsk.until : g.paused ? 'p' + t.remain : t.vote ? 'v' + (t.fake ? insta.fake.until : g.vote.until) : (t.auto ? 'a' + g.autoPassAt : 't' + g.turnExpiresAt);
   const p = Math.min(1, t.remain / total);
   els.forEach((el) => {
     if (el.__tk === key) return;
@@ -3342,7 +3355,7 @@ const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 function tickTimers() {
   const g = S && S.game;
   const asking = !!(S && ((S.phase === 'roundEnd' && S.nextAsk) || (S.phase === 'lobby' && S.lobbyAsk && S.lobbyAsk.until != null)));
-  if (!S || (S.phase !== 'playing' && !asking) || (!g && !asking)) return;
+  if (!S || (S.phase !== 'playing' && !asking && !fakeVote()) || (!g && !asking)) return;
   const { remain, auto, vote } = timerNow();
   const sec = `${Math.ceil(remain / 1000)}s`, low = remain < 5000;
   document.querySelectorAll('[data-sec]').forEach((el) => setText(el, sec));
@@ -3355,7 +3368,17 @@ function tickTimers() {
     remindedFor = g.turnExpiresAt; buzz([60, 80, 60]); ting(2);
   }
 }
-setInterval(() => { tickTimers(); teaseCheck(); if (nxLayer.__h || (S && S.phase === 'roundEnd')) renderNx(); }, 200);
+// Lưới an toàn cho màn tới trắng: quá giờ mà vẫn chưa hiện kết quả (máy bận, hiệu ứng lỗi…) thì dọn hết và hiện kết quả luôn,
+// để không bao giờ phải tải lại trang.
+function instaWatchdog() {
+  if (!insta) return;
+  const t = Date.now(), lim = isFinite(insta.resultAt) ? insta.resultAt + 1500 : (insta.born || (insta.born = t)) + 20000;
+  if (t < lim) return;
+  insta = null; animState.endShown = null;
+  document.querySelectorAll('.summon').forEach((x) => x.remove());
+  stopDeal(); render();
+}
+setInterval(() => { tickTimers(); teaseCheck(); instaWatchdog(); if (nxLayer.__h || (S && S.phase === 'roundEnd')) renderNx(); }, 200);
 
 function shareRoom() {
   const url = location.origin + location.pathname + (ROOM !== 'tlmb-fixed-4p' ? `?room=${encodeURIComponent(ROOM)}` : '');
@@ -3418,7 +3441,7 @@ document.addEventListener('click', (e) => {
       if (!pending && S.nextAsk && S.nextAsk.choice[S.me] !== want) sendAct('next', { type: 'next', play: want });
       break;
     }
-    case 'voteYes': case 'voteNo': if (!pending) sendAct('vote', { type: 'vote', yes: el.dataset.act === 'voteYes' }); break;
+    case 'voteYes': case 'voteNo': { const fv = fakeVote(); if (fv) { fv.votes[S.me] = el.dataset.act === 'voteYes'; render(); break; } if (!pending) sendAct('vote', { type: 'vote', yes: el.dataset.act === 'voteYes' }); break; }
     case 'toggleSound': soundOn = !soundOn; prefSet('sound', soundOn); unlockAudio(); if (soundOn) setTimeout(() => ting(1), 60); render(); break;
     case 'toggleNotify': {
       if (notifyOn) { notifyOn = false; prefSet('notify', false); render(); break; }
