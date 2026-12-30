@@ -4,7 +4,7 @@
 //
 // Node rooms/{room} = { state: "<JSON của RoomStateMachine>" } — lưu dạng chuỗi để RTDB không làm rơi mảng rỗng / null.
 // Lưu ý: ai đăng nhập cũng đọc được state (kể cả bài người khác) — chấp nhận được khi chơi với người quen.
-import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261228a'; // cùng APP_V với index.html
+import { RoomStateMachine, seededRng, secureRng, ERRORS, APP_V } from './engine.mjs?v=20261230b'; // cùng APP_V với index.html
 
 export const DEFAULT_ROOM = 'tlmb-fixed-4p';
 export const cleanRoomId = (r) => String(r || DEFAULT_ROOM).replace(/[^a-z0-9-]/gi, '').slice(0, 40) || DEFAULT_ROOM;
@@ -162,6 +162,9 @@ export function applyAction(node, { room, uid, msg, now, seed, online, expectV }
     }
     case 'ackMiss': // đã xem thông báo "bỏ lỡ tới trắng"
       res = seat >= 0 ? sm.ackMiss(seat) : err('NOT_SEATED');
+      break;
+    case 'drand': // số drand của lượt đang chờ → hoàn tất chia bài (máy nào gửi trước cũng được)
+      res = sm.drandDeal(Number(msg.round), String(msg.rnd || ''), now);
       break;
     case 'tick':
       sm.tick(now, typeof seed === 'string' && seed.startsWith('test:') ? seededRng(Number(seed.slice(5))) : secureRng()); // chưa tới hạn thì không đổi gì; hết giờ chọn chơi ván sau thì chia luôn

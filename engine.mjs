@@ -53,6 +53,57 @@ export function secureRng() {
 }
 
 // rng xác định từ seed (mulberry32) — dùng cho test và mô phỏng.
+// ===== Chia bài kiểm chứng được bằng nguồn ngẫu nhiên công cộng drand (quicknet, 3 giây một số) =====
+// Bộ bài = Fisher–Yates trên dòng số sinh từ SHA-256(tlmb|<randomness drand lượt R>|<phòng>|<số ván>|<lần chia lại>|deck).
+// Lượt R = lượt drand đầu tiên phát ra SAU lúc chốt chia (không ai biết trước), nên không ai chọn được bộ bài.
+// Ai cũng tự tính lại được từ biên bản (vrf.round) — xem vrfDeal().
+export const DRAND = {
+  chain: '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971', genesis: 1692803367, period: 3,
+  urls: ['https://api.drand.sh', 'https://api2.drand.sh', 'https://api3.drand.sh', 'https://drand.cloudflare.com'],
+};
+export const DRAND_WAIT_MS = 4000; // quá hạn chưa có số drand → chia bằng nguồn ngẫu nhiên của máy (ván không kiểm chứng được)
+export const DRAND_OFF_MS = 10 * 60000; // vừa phải chia dự phòng → tạm bỏ drand 10 phút (drand trục trặc thì chỉ một ván phải chờ)
+export const drandRoundAt = (ms) => Math.floor((ms / 1000 - DRAND.genesis) / DRAND.period) + 1; // lượt đang có tại thời điểm ms
+export const drandTime = (round) => (DRAND.genesis + (round - 1) * DRAND.period) * 1000;
+const drandOn = () => globalThis.__TLMB_DRAND === true; // máy chơi bật; bộ test cũ (node) giữ cách chia cũ
+const K256 = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+// SHA-256 của chuỗi (UTF-8) → 8 số 32 bit. Viết tay để chạy đồng bộ trong giao dịch Firebase.
+export function sha256words(str) {
+  const b = new TextEncoder().encode(str), n = ((b.length + 9 + 63) >> 6) << 6, m = new Uint8Array(n);
+  m.set(b); m[b.length] = 0x80;
+  const bits = b.length * 8; for (let i = 0; i < 4; i++) m[n - 1 - i] = (bits / 2 ** (8 * i)) & 255;
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19], w = new Array(64);
+  const r = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let o = 0; o < n; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = (m[o + 4 * i] << 24) | (m[o + 4 * i + 1] << 16) | (m[o + 4 * i + 2] << 8) | m[o + 4 * i + 3];
+    for (let i = 16; i < 64; i++) { const s0 = r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+    let [a, bb, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K256[i] + w[i]) | 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + bb) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  return H.map((x) => x >>> 0);
+}
+export const sha256hex = (str) => sha256words(str).map((x) => x.toString(16).padStart(8, '0')).join('');
+// Dòng số ngẫu nhiên xác định từ hạt giống: khối thứ i = SHA-256(hạt giống + ':' + i) → 8 số 32 bit; int(n) loại bỏ phần dư để không lệch.
+export function streamRng(seed) {
+  let blk = [], pos = 8, i = 0;
+  const u32 = () => { if (pos >= 8) { blk = sha256words(`${seed}:${i++}`); pos = 0; } return blk[pos++]; };
+  const rng = () => u32() / 4294967296;
+  rng.int = (n) => { const limit = 4294967296 - (4294967296 % n); let x; do x = u32(); while (x >= limit); return x % n; };
+  return rng;
+}
+export const vrfSeed = (randomness, room, no, redeals) => sha256hex(`tlmb|${randomness}|${room}|${no}|${redeals}`);
+// Tự kiểm: bộ bài 52 lá (chia 4 phần × 13 theo thứ tự ghế) suy từ số drand. Ai cũng chạy lại được.
+export const vrfDeck = (randomness, room, no, redeals) => shuffle(makeDeck(), streamRng(vrfSeed(randomness, room, no, redeals) + '|deck'));
+
 export function seededRng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -68,6 +119,7 @@ export function seededRng(seed) {
 export const COMBO_NAMES = { single: '', pair: 'Đôi', triple: 'Sám cô', quad: 'Tứ quý', straight: 'Sảnh', doubleQuad: '2 tứ quý' };
 
 export const ERRORS = {
+  DEALING: 'Đang chia bài',
   NOT_IN_HAND: 'Lá này không có trên tay',
   INVALID_COMBO: 'Bộ bài không hợp lệ',
   MUST_INCLUDE_3S: 'Nước đầu phải có lá nhỏ nhất',
@@ -329,7 +381,7 @@ export const TURN_MS = 20000;
 export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20261228a';
+export const APP_V = '20261230b';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
@@ -347,7 +399,7 @@ const nextMs = () => (typeof globalThis.__TLMB_NEXT_MS === 'number' ? globalThis
 // phòng chờ: đủ 2 người (đang online) chọn Chơi thì đếm 10 giây rồi chia; ai chưa chọn thì nghỉ ván đó
 export const LOBBY_ASK_MS = 10000;
 const lobbyMs = () => (typeof globalThis.__TLMB_LOBBY_MS === 'number' ? globalThis.__TLMB_LOBBY_MS : LOBBY_ASK_MS);
-export const DEAL_ANIM_MS = 2200; // hiệu ứng xào + chia bài đầu ván → cộng vào lượt đầu cho công bằng
+export const DEAL_ANIM_MS = 3500; // hiệu ứng xào + chia bài đầu ván → cộng vào lượt đầu cho công bằng
 export const INSTANT_EXTRA_MS = 15000; // tới trắng: thêm thời gian chọn chơi ván sau (có màn triệu hồi, cả bàn còn đang bàng hoàng)
 
 // Trạng thái: lobby → playing → roundEnd → playing …  (pause là cờ trong playing)
@@ -368,6 +420,7 @@ export class RoomStateMachine {
     this.phase = 'lobby';
     this.game = null;
     this.nextAsk = null; // hết ván: { until, choice: { ghế: true (chơi) | false (nghỉ) } }
+    this.pendingDeal = null; // đã chốt chia, chờ số drand: { round, until, no, active, redeals, fresh }
     this.lobbyAsk = { until: null, choice: {} }; // phòng chờ: chọn Chơi / Không chơi; until = lúc chia (null = chưa đếm)
     this.log = [];
     this.version = 0;
@@ -393,6 +446,18 @@ export class RoomStateMachine {
       if (this.phase === 'lobby') this.slots.forEach((s, i) => { if (!s.token) return; if (s.watch) this.lobbyAsk.choice[i] = false; else if (this.ready[i]) this.lobbyAsk.choice[i] = true; });
     } else if (typeof la.until !== 'number') la.until = null;
     return this;
+  }
+
+  // Bài lúc chia của lần chia hiện tại = bài trên tay + các lá đã đánh (đối chiếu với số drand).
+  handsAtDeal() {
+    const g = this.game;
+    if (!g) return null;
+    const ev = this.log.filter((e) => e.g === this.gameNo);
+    let from = 0;
+    ev.forEach((e, i) => { if (e.kind === 'start') from = i + 1; });
+    const played = [[], [], [], []];
+    ev.slice(from).forEach((m) => { if (m.cards && (m.kind === 'play' || m.kind === 'chop')) played[m.seat].push(...m.cards); });
+    return g.hands.map((h, i) => (g.active[i] ? sortCards([...h, ...played[i]]) : []));
   }
 
   // ---------- persistence ----------
@@ -494,6 +559,7 @@ export class RoomStateMachine {
       opener: g.opener,
       firstGame: !!g.firstGame, // ván đầu phiên: người giữ lá nhỏ nhất đi trước
       redeals: g.redeals || 0,
+      vrf: g.vrf || null, // { chain, round, rnd }: bộ bài suy từ số drand — kiểm lại bằng vrfDeck(rnd, phòng, no, redeals)
       voteBy: g.voteEnd ? g.voteEnd.by : null, // ai chọn không chia lại (null = hết giờ / không có bước chọn)
       hands0,
       // t = ms từ lúc chia; k = p (đánh) | c (chặt) | x (bỏ); r = vòng; c = lá; auto = hết giờ tự đánh; why = lý do bỏ
@@ -646,14 +712,39 @@ export class RoomStateMachine {
     if (!this.canStart()) return this.err('NOT_ALL_READY');
     this.ready = [false, false, false, false];
     this.lobbyAsk = { until: null, choice: {} };
-    // Đầu phiên và sau mỗi SEAT_GAMES ván: bốc lại chỗ ngồi (có thể trùng thứ tự cũ, tùy may rủi)
-    const reseated = this.gamesUntilReseat() === 0;
-    if (reseated) {
-      this.seatOrder = shuffle([0, 1, 2, 3], rng);
-      this.seatSince = this.gameNo + 1;
+    return this.beginDeal(now, rng, { active, redeals: 0, fresh: true });
+  }
+  // Chốt chia: bật drand thì chờ số của lượt kế tiếp (ai lấy được trước thì hoàn tất, bộ bài như nhau); không thì chia luôn.
+  beginDeal(now, rng, args) {
+    if (!drandOn() || now < (this.drandOffUntil || 0)) return this.finishDeal(now, rng, rng, args, null);
+    const no = args.fresh ? this.gameNo + 1 : this.gameNo;
+    this.pendingDeal = { round: drandRoundAt(now) + 1, until: now + DRAND_WAIT_MS, no, active: args.active, redeals: args.redeals, fresh: !!args.fresh };
+    if (!args.fresh && this.game && this.game.vote) { this.game.vote.dealing = true; this.game.vote.until = this.game.turnExpiresAt = now + DRAND_WAIT_MS + 60000; }
+    this.bump();
+    return { ok: true };
+  }
+  // Số drand của lượt đang chờ tới (máy nào gửi trước cũng được; giá trị sai thì mọi máy khác tự đối chiếu và cảnh báo).
+  drandDeal(round, randomness, now) {
+    const p = this.pendingDeal;
+    if (!p || round !== p.round || !/^[0-9a-f]{64}$/.test(String(randomness))) return this.err('STALE');
+    this.pendingDeal = null;
+    const seed = vrfSeed(randomness, this.id, p.no, p.redeals);
+    return this.finishDeal(now, streamRng(seed + '|seat'), streamRng(seed + '|deck'), p, { chain: 'quicknet', round, rnd: randomness });
+  }
+  finishDeal(now, seatRng, deckRng, { active, redeals, fresh }, vrf) {
+    let reseated = false;
+    if (fresh) {
+      // Đầu phiên và sau mỗi SEAT_GAMES ván: bốc lại chỗ ngồi (có thể trùng thứ tự cũ, tùy may rủi)
+      reseated = this.gamesUntilReseat() === 0;
+      if (reseated) {
+        this.seatOrder = shuffle([0, 1, 2, 3], seatRng);
+        this.seatSince = this.gameNo + 1;
+      }
+      this.gameNo++;
     }
-    this.gameNo++;
-    return this.deal(now, rng, { active, reseated, redeals: 0 });
+    const r = this.deal(now, deckRng, { active, reseated, redeals });
+    if (this.game) this.game.vrf = vrf;
+    return r;
   }
 
   // Chia bài: đầu ván, hoặc chia lại khi cả bàn đồng ý (giữ số ván, chỗ ngồi, người đi trước theo luật).
@@ -743,6 +834,7 @@ export class RoomStateMachine {
 
   // Chọn chia lại (yes) hay không. Chọn rồi không đổi. Một người không → thôi ngay; cả bàn đồng ý → chia lại ngay.
   vote(seat, yes, now, rng) {
+    if (this.pendingDeal) return this.err('DEALING');
     const g = this.game, v = g && g.vote;
     if (this.phase !== 'playing' || !v) return this.err('NO_VOTE');
     if (!v.voters.includes(seat)) return this.err('NOT_VOTER');
@@ -753,7 +845,7 @@ export class RoomStateMachine {
     if (v.voters.every((i) => v.votes[i] === true)) {
       const n = (g.redeals || 0) + 1;
       this.bump({ kind: 'redeal', text: `Cả bàn đồng ý chia lại (lần ${n})` });
-      return this.deal(now, rng, { active: g.active, reseated: false, redeals: n });
+      return this.beginDeal(now, rng, { active: g.active, redeals: n, fresh: false });
     }
     this.bump();
     return { ok: true };
@@ -785,6 +877,7 @@ export class RoomStateMachine {
   }
 
   play(seat, cards, now, { auto = false, x = false } = {}) {
+    if (this.pendingDeal) return this.err('DEALING');
     const bad = this.guard(seat);
     if (bad) return bad;
     const g = this.game;
@@ -868,6 +961,7 @@ export class RoomStateMachine {
   }
 
   pass(seat, now, { reason = 'manual', x = false } = {}) {
+    if (this.pendingDeal) return this.err('DEALING');
     const bad = this.guard(seat);
     if (bad) return bad;
     const g = this.game;
@@ -953,6 +1047,7 @@ export class RoomStateMachine {
   // play: true = Chơi, false = Không chơi, null = bỏ chọn. Đổi ý được tới lúc chia.
   // rng không có (hiện trước trên máy mình) thì không chia ngay mà hẹn chia ở lần "tick" kế tiếp → máy nào chạy cũng ra một kết quả.
   chooseLobby(seat, play, now, rng) {
+    if (this.pendingDeal) return this.err('DEALING');
     if (!(seat >= 0 && seat < SEATS) || !this.slots[seat].token) return this.err('NOT_SEATED');
     if (this.phase !== 'lobby') return this.err('NOT_LOBBY');
     const a = this.lobbyAsk;
@@ -1009,6 +1104,7 @@ export class RoomStateMachine {
   }
   // Hết ván: chọn chơi / không chơi ván sau, đổi ý được tới khi hết giờ. Ai có ghế cũng chọn xong → bắt đầu luôn.
   chooseNext(seat, play, now, rng) {
+    if (this.pendingDeal) return this.err('DEALING');
     const a = this.nextAsk;
     if (this.phase !== 'roundEnd' || !a) return this.err('NO_ASK');
     if (!(seat >= 0 && seat < SEATS) || !this.slots[seat].token) return this.err('NOT_SEATED');
@@ -1043,6 +1139,14 @@ export class RoomStateMachine {
 
   // Gọi định kỳ (server ~200ms). Trả về true nếu state đổi.
   tick(now, rng) {
+    if (this.pendingDeal) {
+      if (now < this.pendingDeal.until) return false;
+      const p = this.pendingDeal; this.pendingDeal = null;
+      this.drandOffUntil = now + DRAND_OFF_MS;
+      const r = rng || secureRng();
+      this.finishDeal(now, r, r, p, null);
+      return true;
+    }
     if (this.phase === 'lobby' && this.lobbyAsk.until != null) { // hết giờ đếm ở phòng chờ → chia
       if (now < this.lobbyAsk.until) return false;
       this.lobbyResolve(now, rng || secureRng());
@@ -1101,6 +1205,7 @@ export class RoomStateMachine {
       nextOpener: this.phase === 'playing' ? null : this.nextOpener(),
       nextAsk: this.nextAsk ? { until: this.nextAsk.until, choice: this.nextAsk.choice } : null,
       lobbyAsk: this.phase === 'lobby' ? { until: this.lobbyAsk.until, choice: this.lobbyAsk.choice } : null,
+      pendingDeal: this.pendingDeal ? { round: this.pendingDeal.round, until: this.pendingDeal.until, redeal: !this.pendingDeal.fresh, active: this.pendingDeal.active } : null,
       slots: this.slots.map((s) => ({ name: s.name, claimed: !!s.token, online: s.online, watch: !!s.watch })),
       aux: this.aux,
       seatOrder: this.order(),
@@ -1133,7 +1238,7 @@ export class RoomStateMachine {
         reseated: !!g.reseated,
         redeals: g.redeals || 0,
         dealtAt: g.dealtAt || 0,
-        vote: g.vote ? { until: g.vote.until, voters: g.vote.voters, votes: g.vote.votes } : null,
+        vote: g.vote ? { until: g.vote.until, voters: g.vote.voters, votes: g.vote.votes, dealing: !!g.vote.dealing } : null,
         voteEnd: g.voteEnd || null,
         missed: ended ? g.missed || null : null, // ghế nghỉ có tứ quý 2: chỉ lộ khi hết ván
         straightChain: (g.table && g.table.combo.type === 'quad' ? g.quadChain : g.straightChain) || 0,
