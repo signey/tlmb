@@ -28,7 +28,9 @@ function runOne(d, Wseat, st, mv, sd) {
 // mọi nước chơi thử trên cùng các bộ bài giả định (thêm dần từng đợt STEP bộ, cùng hạt ngẫu nhiên → so cặp ít nhiễu);
 // từ MIN_W bộ trở đi, nước nào kém nước dẫn đầu quá Z sai số thì loại; dồn thời gian cho các nước sát nút.
 // Dừng khi còn 1 nước, đủ MAX_W bộ, hoặc hết giờ. Bộ bài giả định rút theo từng lô (lô nhỏ cho nhanh ở cuối ván, khi phải cân theo lịch sử).
-const STEP = 32, MIN_W = 64, MAX_W = 1536, Z = 2.2, LOT_M = 384, LOT_K = 96;
+// Các nước cho kết quả như nhau (vd. cuối ván: đánh kiểu nào cũng về) thì chênh lệch luôn bằng 0, không bao giờ "kém quá sai số"
+// → trước đây cứ đua tới hết giờ (tới 9 giây). Nay: nước nào chắc chắn (Z sai số) chỉ hơn/kém dẫn đầu dưới EPS cây thì coi như ngang, bỏ.
+const STEP = 32, MIN_W = 64, MAX_W = 1536, Z = 2.2, LOT_M = 384, LOT_K = 96, EPS = 0.03;
 export function pickMove({ d, hist, Wby, cands, seed, budgetMs = 4000, now = () => performance.now() }) {
   const t0 = now(), rnd = rng(seed);
   const want = new Set(cands.map(key));
@@ -51,13 +53,14 @@ export function pickMove({ d, hist, Wby, cands, seed, budgetMs = 4000, now = () 
         if (a === L) return true;
         let s = 0, s2 = 0; for (let j = 0; j < w; j++) { const x = vals[L][j] - vals[a][j]; s += x; s2 += x * x; }
         const m = s / w, se = Math.sqrt(Math.max(1e-9, s2 / w - m * m) / w);
-        return m <= Z * se;
+        return m <= Z * se && Math.abs(m) + Z * se >= EPS;
       });
     }
     if (alive.length === 1 || now() - t0 > budgetMs) break;
   }
   const b = alive[0], mean = (a) => vals[a].reduce((t, x) => t + x, 0) / vals[a].length;
-  return { cards: ms[b] ? ms[b].cards : null, worlds: w, left: alive.length, ms: Math.round(now() - t0), ev: ms.map((m, a) => [key(m ? m.cards : null), mean(a), vals[a].length]) };
+  // dễ: chốt ngay ở đợt đầu tiên được phép loại (MIN_W bộ)
+  return { cards: ms[b] ? ms[b].cards : null, easy: alive.length === 1 && w <= MIN_W, worlds: w, left: alive.length, ms: Math.round(now() - t0), ev: ms.map((m, a) => [key(m ? m.cards : null), mean(a), vals[a].length]) };
 }
 
 if (typeof self !== 'undefined' && typeof WorkerGlobalScope !== 'undefined') self.onmessage = (ev) => {
