@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261231b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261231c', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -920,7 +920,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261231b';
+import * as E from './engine.mjs?v=20261231c';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1433,7 +1433,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261231b'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261231c'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -2389,16 +2389,18 @@ function render() {
 function sizeMat() {
   const t = app.querySelector('.table'); if (!t) return;
   const r = t.getBoundingClientRect();
-  // Hết ván: giữ cỡ chiếu lúc đang đánh của chính ván này (cỡ lớn nhất đã có — màn hình thu thấp tạm thời,
-  // vd. bàn phím chat bật lên, không làm chiếu kẹt nhỏ); chỉ thu nhỏ khi khung bàn thật sự không đủ chỗ.
-  const ended = app.classList.contains('ended'), no = S ? S.gameNo : 0;
+  // Hết ván: giữ cỡ chiếu lúc đang đánh — cỡ lớn nhất từng có trên màn hình rộng như hiện tại, chỉ tính những lần đo mà
+  // khung bàn đủ cao (nghỉ ván + mở chat suốt ván thì cả ván bàn phím che: các lần đo đó bỏ qua). Chưa có thì lấy cỡ chuẩn.
+  // Chỉ thu nhỏ khi khung bàn lúc này thật sự không đủ chỗ (bàn phím đang mở…), đóng lại là to lại.
+  const ended = app.classList.contains('ended'), cw = app.clientWidth;
   if (ended) {
-    const keep = matPlay.no === no && matPlay.w ? matPlay.w : Math.min(app.clientWidth * 0.76, 330);
+    const keep = matPlay.cw === cw && matPlay.w ? matPlay.w : Math.min(cw * 0.76, 330);
     const w = Math.max(120, Math.min(keep, (r.height + 14) * 4 / 3));
     t.style.setProperty('--matw', Math.round(w) + 'px');
     matBox = { w, h: w * 0.75 }; fitTable(); return;
   }
   let w = Math.min(app.clientWidth * 0.76, 330);
+  const short = (r.height + 14) * 4 / 3 < w; // khung bàn thấp (bàn phím đang mở, máy thấp…) → cỡ này không dùng để nhớ
   w = Math.min(w, (r.height + 14) * 4 / 3);
   // máy thấp: chiếu không lấn xuống nút chat ở góc phải dưới
   const fab = app.querySelector('.board .fab');
@@ -2407,12 +2409,12 @@ function sizeMat() {
   w = Math.max(120, w);
   t.style.setProperty('--matw', Math.round(w) + 'px');
   matBox = { w, h: w * 0.75 };
-  if (S && S.phase === 'playing') matPlay = { no, w: matPlay.no === no ? Math.max(matPlay.w, w) : w };
+  if (S && S.phase === 'playing' && !short) matPlay = { cw, w: matPlay.cw === cw ? Math.max(matPlay.w, w) : w };
   fitTable();
 }
 // Bài giữa bàn luôn nằm gọn trong lòng chiếu: cỡ lá tính từ cỡ chiếu (đã đo sẵn) + có những dòng chữ nào.
 // Chỉ đọc DOM để biết có gì, không đo bố cục → gọi sau mỗi lần vẽ mà không tốn thêm.
-let matBox = null, matPlay = { no: -1, w: 0 };
+let matBox = null, matPlay = { cw: -1, w: 0 };
 function fitTable() {
   const t = app.querySelector('.table'); if (!t || !matBox) return;
   const row = t.querySelector('.pile > .cards-row:last-child'); if (!row) return;
