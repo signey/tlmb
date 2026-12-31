@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261231a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20261231b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -787,6 +787,7 @@
   .lb-c.off { opacity: .5; font-weight: 500; }
   .lb-c.me { box-shadow: inset 0 0 0 1.5px rgba(245,196,81,.75); }
   .lb-act { display: flex; gap: 8px; }
+  .lb-shuf { height: 96px; border-radius: 14px; background: rgba(0,0,0,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); } /* chỗ bộ bài xào trong phòng chờ */
   .lb-act .btn { min-height: 54px; font-size: var(--fs-md); white-space: nowrap; min-width: 0; overflow: hidden; }
   .lb-no { flex: 1; } .lb-yes { flex: 1.6; }
   .lb-no.sel { background: rgba(194,54,62,.28); border-color: rgba(255,120,120,.6); color: #ffc2c2; }
@@ -919,7 +920,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261231a';
+import * as E from './engine.mjs?v=20261231b';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1168,13 +1169,26 @@ function flipHand(gap, dur) {
 }
 // Xào bài trong lúc chờ số ngẫu nhiên drand: xấp bài giữa bàn tách đôi rồi lồng vào nhau, lặp tới khi có bài để chia
 let shuffleLayer = null, shuffleEnd = 0;
+// Bộ bài xào nằm đúng chỗ dành riêng cho nó: giữa chiếu (bàn) hoặc ô trống trong phòng chờ (.lb-shuf, thay chỗ hai nút
+// đang khoá) — không đè lên nội dung. Vị trí bám theo chỗ đó từng khung hình: bố cục đổi (chiếu đổi cỡ, trang cuộn,
+// phòng chờ → bàn…) thì bộ bài đi theo, không kẹt lại chỗ cũ / bay lên đầu trang. Chỗ đó không còn trên màn hình thì ẩn.
+const shufSpot = () => app.querySelector('.lb-shuf') || app.querySelector('.table');
+function shufFollow() {
+  if (!shuffleLayer) return;
+  const a = shuffleLayer.firstChild, el = shufSpot(), r = el && el.getBoundingClientRect();
+  const ok = r && r.width > 40 && r.height > 40 && r.bottom > 0 && r.top < innerHeight;
+  a.style.visibility = ok ? '' : 'hidden';
+  if (ok) a.style.transform = `translate(${Math.round(r.left + r.width / 2)}px, ${Math.round(r.top + r.height / 2)}px)`;
+  shufRaf = requestAnimationFrame(shufFollow);
+}
+let shufRaf = 0;
 function startShuffle() {
   if (shuffleLayer || reduceMotion() || !Element.prototype.animate) return;
-  const tEl = app.querySelector('.table') || app.querySelector('.lb-panel'), tr = tEl ? tEl.getBoundingClientRect() : null;
-  const cx = tr ? tr.left + tr.width / 2 : innerWidth / 2, cy = tr ? tr.top + tr.height / 2 : innerHeight / 2;
   const layer = shuffleLayer = document.createElement('div'); layer.className = 'deal-fx'; document.body.appendChild(layer);
+  const anchor = document.createElement('div'); anchor.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;visibility:hidden'; layer.appendChild(anchor);
+  shufFollow();
   for (let i = 0; i < 10; i++) {
-    const d = document.createElement('div'); d.className = 'fx-card'; d.style.left = cx - i * 0.4 + 'px'; d.style.top = cy - i * 0.7 + 'px'; layer.appendChild(d);
+    const d = document.createElement('div'); d.className = 'fx-card'; d.style.left = -i * 0.4 + 'px'; d.style.top = -i * 0.7 + 'px'; anchor.appendChild(d);
     const s = i % 2 ? 1 : -1;
     d.animate([{ transform: 'translateX(0) rotate(0)' }, { transform: `translateX(${s * 34}px) rotate(${s * 9}deg)`, offset: 0.35 }, { transform: 'translateX(0) rotate(0)', offset: 0.7 }, { transform: 'translateX(0) rotate(0)' }],
       { duration: 820, delay: i * 10, iterations: Infinity, easing: 'ease-in-out' });
@@ -1185,7 +1199,7 @@ function startShuffle() {
 let shuffleSnd = null;
 function stopShuffle() {
   if (!shuffleLayer) return;
-  shuffleLayer.remove(); shuffleLayer = null; shuffleEnd = Date.now();
+  shuffleLayer.remove(); shuffleLayer = null; shuffleEnd = Date.now(); cancelAnimationFrame(shufRaf);
   clearInterval(shuffleSnd); shuffleSnd = null;
 }
 
@@ -1419,7 +1433,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261231a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261231b'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -1427,7 +1441,7 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const uid = (user || (await A.signInAnonymously(auth)).user).uid;
   const db = D.getDatabase(app);
   const roomRef = D.ref(db, `rooms/${ROOM}`);
-  let offset = 0, node = null, loaded = false, onlineUids = new Set(), presenceLoaded = false;
+  let offset = 0, node = null, loaded = false, onlineUids = new Set(), awakeUids = new Set(), presenceLoaded = false;
   const serverNow = () => Date.now() + offset;
   // Giải nén + dựng trạng thái chỉ một lần cho mỗi lần dữ liệu phòng đổi (trước đây 4 lần/giây cho bộ đếm giờ → tốn CPU, sinh rác bộ nhớ)
   let memo = { node: undefined, sm: null };
@@ -1437,7 +1451,9 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
     if (!loaded) return;
     const sm = core.hydrate(node, ROOM);
     memo = { node, sm }; // chỉ đọc (bộ đếm giờ, presence) — viewFor không sửa trạng thái
-    onState(sm.viewFor(sm.seatOfToken(uid), serverNow()));
+    const v = sm.viewFor(sm.seatOfToken(uid), serverNow());
+    v.awake = sm.slots.map((x) => !(x.token && onlineUids.has(x.token) && !awakeUids.has(x.token)));
+    onState(v);
   };
   // fn(cur) → { changed, node }. Trả undefined = không ghi. RTDB tự chạy lại nếu máy khác vừa ghi trước.
   // local = hiện kết quả ngay trên máy mình rồi mới chờ máy chủ xác nhận (thao tác của người chơi: đánh/bỏ/sẵn sàng);
@@ -1532,6 +1548,11 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   D.onValue(D.ref(db, `presence/${ROOM}`), (s) => {
     const v = s.val() || {};
     const next = new Set(Object.keys(v).filter((u) => v[u] && Object.keys(v[u]).length)), t = performance.now();
+    // "thức" = có ít nhất một kết nối đang mở trên màn hình (giá trị true). Kết nối đang ẩn (false) vẫn tính là online,
+    // nhưng máy đó không chạy được bot (trình duyệt cho trang chạy nền ngủ) → máy khác đánh hộ ngay, không chờ.
+    const aw = new Set(Object.keys(v).filter((u) => v[u] && Object.values(v[u]).some((x) => x === true)));
+    const awChanged = aw.size !== awakeUids.size || [...aw].some((u) => !awakeUids.has(u));
+    awakeUids = aw;
     let gone = false;
     if (presenceLoaded) for (const u of onlineUids) if (!next.has(u) && !goneAt.has(u)) { goneAt.set(u, t); gone = true; }
     for (const u of next) goneAt.delete(u);
@@ -1539,15 +1560,19 @@ async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
     presenceLoaded = true;
     syncPresence();
     if (gone) setTimeout(() => { if (presenceStale()) syncPresence(); }, GRACE + 50); // hết thời gian chờ mà chưa quay lại → ghi offline
+    if (awChanged) emit();
   });
   D.onValue(D.ref(db, '.info/connected'), async (s) => {
     const c = s.val() === true;
     onConn(c);
     if (!c) return;
     const r = D.push(D.ref(db, `presence/${ROOM}/${uid}`));
+    presRef = r;
     await D.onDisconnect(r).remove();
-    await D.set(r, true);
+    await D.set(r, !document.hidden);
   });
+  let presRef = null;
+  document.addEventListener('visibilitychange', () => { if (presRef) D.set(presRef, !document.hidden).catch(() => {}); });
 
   // Hiện ngay khi bấm, không đợi mạng: chỉ các thao tác cho cùng một kết quả dù RTDB có phải chạy lại.
   // "Sẵn sàng" thì không — lần bấm cuối sẽ xào bài; nếu phải chạy lại, bài chia sẽ khác bài đã hiện.
@@ -1727,7 +1752,8 @@ function SimTransport(onState, onError, onConn, onChat) {
       return deal(now, () => vals[p++], opts);
     };
   }
-  const emit = () => onState(sm.viewFor(sim.seat, Date.now()));
+  sim.hidden = new Set();
+  const emit = () => { const v = sm.viewFor(sim.seat, Date.now()); v.awake = [0, 1, 2, 3].map((i) => !sim.hidden.has(i)); onState(v); };
   sim.emit = emit;
   const run = (seat, msg) => {
     const now = Date.now();
@@ -1743,7 +1769,7 @@ function SimTransport(onState, onError, onConn, onChat) {
       case 'aux': {
         const x = Number(msg.as);
         if (!sm.aux[x]) return { ok: false, code: 'STALE' };
-        if (msg.act === 'next') return sm.nextAsk ? sm.chooseNext(x, true, now, rng) : { ok: false, code: 'STALE' };
+        if (msg.act === 'next') return sm.nextAsk ? sm.chooseNext(x, true, now, rng, { aux: true }) : { ok: false, code: 'STALE' };
         if (msg.act === 'vote') return sm.vote(x, true, now, rng);
         if (msg.k !== sm.moveCount()) return { ok: false, code: 'STALE' };
         return msg.act === 'play' ? sm.play(x, msg.cards, now, { x: true }) : sm.pass(x, now, { x: true });
@@ -1860,10 +1886,21 @@ async function keepAwake() {
   if (!('wakeLock' in navigator) || document.hidden || !S || S.me < 0 || wakeLock) return;
   try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch {}
 }
+// Chỉ chủ ghế thấy (máy người khác không hiện gì): máy đánh hộ đã chơi đủ AUX_MAX ván liên tiếp nên không tự vào ván sau.
+// Báo một lần cho mỗi đợt, lúc màn hình đang mở (đang tắt màn hình thì để lúc mở lại).
+let capShown = -1;
+function capNotice() {
+  if (!S || S.me < 0 || document.hidden || !S.auxRun) return;
+  const n = S.auxRun[S.me] || 0;
+  if (n < E.AUX_MAX) { capShown = -1; return; }
+  if (capShown === n) return;
+  capShown = n;
+  showToast(`Máy đã chơi hộ ${E.AUX_MAX} ván liên tiếp · ván sau bạn nghỉ. Bấm "Chơi ván sau" để vào lại.`, false, 12000);
+}
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
-    titleAlert(false); clearTurnNotice(); keepAwake();
+    titleAlert(false); clearTurnNotice(); keepAwake(); capNotice();
     try { T.wake && T.wake(hiddenAt ? Date.now() - hiddenAt : 0); } catch {} /* T có thể chưa khởi tạo xong */
     hiddenAt = 0;
   } else { hiddenAt = Date.now(); if (lastTurnMine) titleAlert(true); }
@@ -1896,6 +1933,8 @@ const T = await (SIM ? SimTransport : FB_CONFIG ? FirebaseTransport.bind(null, F
 function onState(st) {
   offset = st.serverNow - Date.now();
   if (st.aux) st.slots.forEach((x, i) => { x.realOnline = x.online; if (st.aux[i]) x.online = true; });
+  st.slots.forEach((x, i) => { x.awake = !st.awake || st.awake[i] !== false; });
+  setTimeout(capNotice, 0);
   const prev = S;
   S = st;
   const g = st.game;
@@ -2023,9 +2062,11 @@ function pxIn(V, x, w) {
   if (g.table || !cands.length) cands.push(null);
   return { d, hist, Wby, cands };
 }
+// Máy của ghế i đang mở game trên màn hình (online và không chạy nền) — chỉ máy như vậy mới đánh hộ được
+const pxLive = (st, i) => !!(st.slots[i] && (st.slots[i].realOnline ?? st.slots[i].online) && st.slots[i].awake !== false);
 function pxRank(x) {
   if (S.me === x) return 0;
-  const on = [0, 1, 2, 3].filter((i) => i !== x && S.slots[i].claimed && (S.slots[i].realOnline ?? S.slots[i].online));
+  const on = [0, 1, 2, 3].filter((i) => i !== x && S.slots[i].claimed && pxLive(S, i));
   const r = on.indexOf(S.me);
   return r < 0 ? -1 : r + 1;
 }
@@ -2066,6 +2107,7 @@ async function pxFor(x) {
   const g = S.game, pw = S.aux[x] && S.aux[x].w;
   if (!pw) return;
   if (S.phase === 'roundEnd' && S.nextAsk && S.nextAsk.choice[x] !== true) {
+    if (S.auxRun && S.auxRun[x] >= E.AUX_MAX) return; // đã chơi hộ đủ số ván liên tiếp → để ghế nghỉ, chờ chủ ghế quay lại
     const tag = `n${S.gameNo}`;
     if (pxJobs.get(x) === tag) return;
     pxJobs.set(x, tag);
@@ -2080,7 +2122,7 @@ async function pxFor(x) {
   const started = (g.turnExpiresAt || now() + E.TURN_MS) - E.TURN_MS;
   // máy chủ ghế (rank 0) nghĩ tối đa PX_THINK ms từ đầu lượt; máy khác chỉ đánh thay khi chủ ghế không đánh kịp:
   // chủ ghế đang mở game → chờ hết thời gian nghĩ của chủ ghế; chủ ghế tắt → vào sớm.
-  const ownerOn = !!(S.slots[x] && (S.slots[x].realOnline ?? S.slots[x].online));
+  const ownerOn = pxLive(S, x); // máy chủ ghế đang ẩn (tắt màn hình, chuyển app) → bot trên đó ngủ, vào đánh thay ngay
   const jit = (x * 7919 + S.gameNo * 131 + k * 977) % 2000;
   const startAt = rank === 0 ? started : started + (ownerOn ? PX_THINK + 2500 : 1000) + jit + 2500 * (rank - 1);
   if (now() < startAt) return;
@@ -2127,8 +2169,8 @@ const pxSaid = new Map();
 function pxSay(ev, prev, st) {
   for (const x of Object.keys(st.aux).map(Number)) {
     const sl = st.slots[x];
-    if (!sl || (sl.realOnline ?? sl.online)) continue;
-    const first = [0, 1, 2, 3].find((i) => i !== x && st.slots[i].claimed && (st.slots[i].realOnline ?? st.slots[i].online));
+    if (!sl || pxLive(st, x)) continue;
+    const first = [0, 1, 2, 3].find((i) => i !== x && st.slots[i].claimed && pxLive(st, i));
     if (first !== st.me) continue;
     const g = st.game;
     if (!g || !g.active || !g.active[x]) continue;
@@ -2410,11 +2452,15 @@ function calmEnd() {
   mine('.rv-cards .card, .resbar').forEach((x) => { x.style.animationDelay = `${(parseFloat(x.style.animationDelay) || 0) - el}ms`; });
 }
 // Đã chốt ván sau, đang chờ số để chia: dọn sạch dấu vết ván cũ, bàn trống như đầu ván mới
-const shufNext = () => !!(S && S.phase === 'roundEnd' && S.pendingDeal && !S.pendingDeal.redeal);
+// Đã chốt ván mới (từ phòng chờ hoặc sau màn kết quả), đang chờ số để chia: vào thẳng bàn chơi, bàn trống, xào bài giữa chiếu
+const shufNext = () => !!(S && (S.phase === 'roundEnd' || S.phase === 'lobby') && S.pendingDeal && !S.pendingDeal.redeal);
 function shuffleBoard() {
   const me = S.me, act = S.pendingDeal.active || [];
   const ord = S.seatOrder || [0, 1, 2, 3], mp = ord.indexOf(me);
+  // Ván này bốc lại chỗ ngồi (đầu phiên / đủ số ván): chỗ chỉ biết khi có số ngẫu nhiên → ô trống, chia xong mới hiện tên
+  const draw = S.gamesUntilReseat === 0;
   const seat = (i, pos) => {
+    if (draw) return `<div class="opp ${pos} sitout" data-p><div class="nm">?</div><div class="cnt" data-p="a">Bốc chỗ</div></div>`;
     const s = S.slots[i];
     if (!act[i]) return `<div class="opp ${pos} sitout ${s.watch && s.online ? 'watching' : ''}" data-seat="${i}" data-p>${bubbleHtml(i)}<div class="nm">${esc(s.name)}${streakHtml(i)}</div><div class="cnt" data-p="a">${s.watch && s.online ? '👁 Đang xem' : 'Nghỉ ván này'}</div></div>`;
     return `<div class="opp ${pos}" data-seat="${i}" data-p>${bubbleHtml(i)}<div class="nm"><span class="dot ${s.online ? '' : 'off'}"></span>${esc(s.name)}${streakHtml(i)}</div><div class="cnt" data-p="a"><span class="back"></span>Chờ bài</div></div>`;
@@ -2426,7 +2472,7 @@ function shuffleBoard() {
       ${seat(ord[(mp + 1) % 4], 'right')}
       <button class="fab" data-act="chat" aria-label="Chat">${icon('chat')}${unread ? `<span class="n">${unread}</span>` : ''}</button>
     </div>
-    <div class="status vote" data-p><div class="line" data-p="a"><span>${sit ? 'Bạn nghỉ ván này · ' : ''}<b>Đang xào bài</b></span></div><div class="bar" style="visibility:hidden"><div></div></div></div>
+    <div class="status vote" data-p><div class="line" data-p="a"><span>${sit ? 'Bạn nghỉ ván này · ' : ''}<b>Đang xào bài</b>${draw ? ' · bốc chỗ ngồi' : ''}</span></div><div class="bar" style="visibility:hidden"><div></div></div></div>
     <div class="sugg" data-p></div>
     <div class="hand" data-k="hand-shuf" data-p>${bubbleHtml(me)}<div class="card" style="visibility:hidden" aria-hidden="true"></div></div>
     <div class="hand-meta" data-p="a">${sit ? '&nbsp;' : `Chờ chia bài${streakHtml(me)}`}</div>
@@ -2439,8 +2485,9 @@ function renderInner() {
   if (!S) { app.innerHTML = `<div class="ov"><div class="panel"><h2>Đang kết nối…</h2></div></div>`; return; }
   let html = simBar() + header();
   if (S.me < 0) html += slotPicker();
+  else if (shufNext()) html += shuffleBoard();
   else if (S.phase === 'lobby' || !S.game) html += lobby();
-  else html += shufNext() ? shuffleBoard() : board();
+  else html += board();
   if (shufNext() && (modal === 'result' || modal === 'review')) modal = null; // ván cũ đã khép lại
   if (S.me >= 0 && S.phase === 'roundEnd' && modal === 'result') html += settlement();
   if (S.game && S.phase === 'playing' && S.game.paused) html += pauseOverlay();
@@ -2623,6 +2670,7 @@ function chatStatusHtml() {
   const readyBtn = r[me] ? `<button class="btn ok" data-act="unready">✓ Sẵn sàng</button>` : `<button class="btn primary" data-act="ready">Sẵn sàng</button>`;
   const present = S.slots.filter((x, i) => S.presentMask != null ? S.presentMask & (1 << i) : x.claimed && x.online).length;
   const nReady = r.filter(Boolean).length;
+  if (shufNext()) return { cls: '', html: '<span class="tx2">Đang xào bài…</span>' };
   if (S.phase === 'lobby' || !g) {
     const la = S.lobbyAsk || { until: null, choice: {} }, ch = la.choice || {};
     const nPlay = S.slots.filter((s, i) => s.claimed && s.online && ch[i] === true).length;
@@ -2705,8 +2753,8 @@ function header() {
   if (me >= 0 && S.game && S.game.settlement && S.phase === 'roundEnd' && instaStage() < 2) bal -= seatNets(S.game.settlement, S.game.chops)[me] || 0; // tới trắng đang diễn: chưa lộ tiền
   const g = S.game;
   const title = me < 0 ? 'Tiến Lên Miền Bắc'
-    : S.phase === 'lobby' || !g ? 'Phòng chờ'
     : shufNext() ? `Ván ${S.gameNo + 1}`
+    : S.phase === 'lobby' || !g ? 'Phòng chờ'
     : `Ván ${S.gameNo}${S.phase === 'playing' && g.round ? ` <small>· vòng ${g.round}</small>` : ''}`;
   const dot = SIM ? '' : `<span class="dot ${connected ? '' : 'off'}"></span>`;
   return `<header data-p>
@@ -2803,10 +2851,10 @@ function lobby() {
       <h2>Chào ${esc(S.slots[S.me].name)}</h2>
       <p class="subt">Đủ 2 người chọn Chơi thì đếm 10 giây rồi chia bài.${S.gamesUntilReseat === 0 ? ' Chỗ ngồi sẽ được bốc ngẫu nhiên.' : ''}</p>
       <div class="lb-chips">${chips}</div>
-      <div class="lb-act">
+      ${pd ? '<div class="lb-shuf" data-p></div>' : `<div class="lb-act">
         <button class="btn lb-no ${mine === 'n' ? 'sel' : ''} ${pending === 'watch' ? 'busy' : ''}" data-act="watchOn" ${dis}>${mine === 'n' ? '✕ ' : ''}Không chơi</button>
         <button class="btn lb-yes ${mine === 'y' ? 'sel' : mine === 'n' ? '' : 'primary'} ${pending === 'ready' ? 'busy' : ''}" data-act="ready" ${dis}>${mine === 'y' ? '✓ ' : ''}Chơi${counting ? ` <span class="cnt2">${secHtml()}</span>` : ''}</button>
-      </div>
+      </div>`}
       <p class="lb-st">${status}</p>
       <p class="cap">${opener} · <button class="lnk" data-act="rules">Luật chơi</button></p>
     </div>
