@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20261231c', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20270101a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -218,6 +218,15 @@
   table.money .sl span:last-child { white-space: nowrap; }
   table.money tr.win td.w { color: var(--gold); font-weight: 700; }
   .pos { color: var(--ok); } .neg { color: #ff9393; }
+  .phbtns { display: flex; gap: 8px; align-items: center; }
+  /* nút chụp gửi bảng tiền: vàng, có chữ, nổi hơn nút đóng */
+  .shotbtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 11px; border-radius: 999px;
+    background: linear-gradient(180deg, var(--gold), var(--gold2)); color: #1d1406; font-weight: 750; font-size: var(--fs-sm); white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(245,196,81,.35), 0 1px 0 rgba(255,255,255,.35) inset; }
+  .shotbtn svg { width: 17px; height: 17px; }
+  .shotbtn:active { transform: scale(.96); }
+  .shot { border-radius: 14px; } /* phần được chụp khi bấm gửi: tổng tiền + biểu đồ */
+  .shot-cap { font-size: var(--fs-xs, 12px); color: var(--muted, #9fb3a8); margin: 2px 0 0; }
   .totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 4px; }
   .tot { padding: 10px 4px; border-radius: 14px; text-align: center; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--sh-1); }
   .tot .n { font-size: var(--fs-xs); color: var(--muted); }
@@ -920,7 +929,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20261231c';
+import * as E from './engine.mjs?v=20270101a';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1433,7 +1442,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20261231c'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20270101a'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
@@ -2381,6 +2390,7 @@ function render() {
   if (scroller && sc2 && sc2 !== scroller && isFresh(sc2) && scroller.__m === modal) sc2.scrollTop = scroller.scrollTop;
   if (sc2) sc2.__m = modal;
   animateAfter(before);
+  if (modal === 'ledger') shotPrep(); else shotFile = null;
   if (S && S.pendingDeal && !modal) startShuffle();
   else if (shuffleLayer && !(S && S.pendingDeal)) setTimeout(() => { if (!(S && S.pendingDeal)) stopShuffle(); }, 400); // bài tới thì dealFx tự dừng xào
 }
@@ -3515,9 +3525,9 @@ function ledgerModal() {
     </table>` : '';
   const live = S.phase === 'playing' ? `<p class="cap" style="text-align:left">Ván ${S.gameNo}: đã cộng tiền chặt, tiền bài cộng khi hết ván.</p>` : '';
   return `<div class="ov top" data-k="ov-ledger" data-act="closeModal" data-p><div class="panel" data-stop data-p>
-    <div class="phead sticky"><h2>Bảng tiền</h2><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div>
-    <div class="totals">${totals}</div>
-    ${moneyChart()}${live}${latest}${olderHtml}
+    <div class="phead sticky"><h2>Bảng tiền</h2><div class="phbtns"><button class="shotbtn" data-act="shotMoney" aria-label="Chụp gửi bảng tiền">${icon('share')}Gửi ảnh</button><button class="ibtn sm" data-act="closeModal" aria-label="Đóng">${icon('close')}</button></div></div>
+    <div class="shot" data-p><div class="shot-cap">Tiến Lên · ${H.length ? `sau ván ${H[H.length - 1].no}` : 'chưa có ván'} · ${((d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`)(new Date(now()))}</div><div class="totals">${totals}</div>
+    ${moneyChart()}</div>${live}${latest}${olderHtml}
   </div></div>`;
 }
 
@@ -3623,6 +3633,67 @@ function instaWatchdog() {
 }
 setInterval(() => { tickTimers(); teaseCheck(); instaWatchdog(); if (nxLayer.__h || (S && S.phase === 'roundEnd')) renderNx(); }, 200);
 
+// ===== Chụp bảng tiền (tổng tiền + biểu đồ) rồi gửi ra app khác (Zalo, Messenger…) qua bảng chia sẻ của máy =====
+// Ảnh dựng sẵn ngay khi mở Bảng tiền / số liệu đổi (thư viện html-to-image, tải lần đầu khi cần): bấm nút là mở bảng
+// chia sẻ liền — trình duyệt chỉ cho mở bảng chia sẻ ngay sau cú chạm, chờ dựng ảnh lâu quá là bị chặn.
+let shotFile = null, shotKey = '', shotBusy = null, shotLib = null;
+const shotKeyNow = () => [ROOM, (S.history || []).length, S.ledger.join(','), S.gameNo].join('|');
+function loadShotLib() {
+  if (!shotLib) shotLib = new Promise((ok, bad) => {
+    if (window.htmlToImage) return ok(window.htmlToImage);
+    const sc = document.createElement('script'); sc.src = './vendor/html-to-image.js?v=1';
+    sc.onload = () => ok(window.htmlToImage); sc.onerror = () => { shotLib = null; bad(new Error('lib')); };
+    document.head.appendChild(sc);
+  });
+  return shotLib;
+}
+function shotMake() {
+  const el = app.querySelector('.ov.top .shot');
+  if (!el) return Promise.reject(new Error('no shot'));
+  const key = shotKeyNow();
+  // Biểu đồ vẽ bằng SVG, màu nét lấy từ CSS theo class → thư viện chép không đủ (nét thành mảng đen). Gắn thẳng kiểu đang
+  // hiển thị vào từng phần tử trước khi chụp, chụp xong trả lại như cũ.
+  const P = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'stroke-opacity', 'font-size', 'font-weight', 'font-family', 'text-anchor', 'dominant-baseline'];
+  const svgEls = [...el.querySelectorAll('svg, svg *')], keep = svgEls.map((n) => n.getAttribute('style'));
+  svgEls.forEach((n) => { const cs = getComputedStyle(n); n.setAttribute('style', P.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(';') + (n.tagName === 'svg' ? `;width:${n.getBoundingClientRect().width}px;height:${n.getBoundingClientRect().height}px` : '')); });
+  const undo = () => svgEls.forEach((n, i) => (keep[i] == null ? n.removeAttribute('style') : n.setAttribute('style', keep[i])));
+  return loadShotLib().then((lib) => lib.toBlob(el, {
+    pixelRatio: Math.min(3, Math.max(2, devicePixelRatio || 2)), backgroundColor: '#163427', skipFonts: true,
+    style: { padding: '14px', margin: '0' }, width: el.offsetWidth + 28, height: el.offsetHeight + 28,
+    // bỏ phần chỉ dùng khi chạm: khung số nổi, vạch dọc, dòng "chạm để xem"
+    filter: (n) => !(n.classList && (n.classList.contains('mtip') || n.classList.contains('xh') || (n.classList.contains('cap') && n.parentNode && n.parentNode.classList && n.parentNode.classList.contains('mhd')))),
+  })).finally(undo).then((blob) => {
+    const no = (S.history || []).length ? S.history[S.history.length - 1].no : 0;
+    shotFile = new File([blob], `tien-len-bang-tien-van-${no}.png`, { type: 'image/png' }); shotKey = key;
+    return shotFile;
+  });
+}
+function shotPrep() {
+  if (shotBusy || (shotFile && shotKey === shotKeyNow())) return;
+  clearTimeout(shotPrep.t);
+  shotPrep.t = setTimeout(() => { if (modal !== 'ledger') return; shotBusy = shotMake().catch(() => null).finally(() => { shotBusy = null; }); }, 350);
+}
+function shotSend(file) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    return navigator.share({ files: [file], title: 'Bảng tiền Tiến Lên' }).catch((e) => { if (e && e.name !== 'AbortError') shotSave(file); });
+  }
+  shotSave(file);
+}
+function shotSave(file) { // máy không chia sẻ được ảnh (máy tính…): tải ảnh về
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  showToast('Đã lưu ảnh bảng tiền');
+}
+function shotMoney() {
+  if (shotFile && shotKey === shotKeyNow()) return shotSend(shotFile); // ảnh sẵn → mở bảng chia sẻ ngay trong cú chạm
+  showToast('Đang chụp…');
+  const t0 = Date.now();
+  (shotBusy || shotMake()).then((f) => {
+    f = f || shotFile; if (!f) throw new Error('x');
+    // dựng nhanh thì vẫn còn trong cú chạm; lâu quá trình duyệt chặn bảng chia sẻ → báo bấm lại (ảnh đã sẵn, lần sau mở liền)
+    if (Date.now() - t0 < 900) shotSend(f); else showToast('Ảnh đã sẵn sàng · bấm nút gửi lần nữa');
+  }).catch(() => showToast('Chưa chụp được bảng tiền', true));
+}
 function shareRoom() {
   const url = location.origin + location.pathname + (ROOM !== 'tlmb-fixed-4p' ? `?room=${encodeURIComponent(ROOM)}` : '');
   if (navigator.share) { navigator.share({ title: 'Tiến Lên Miền Bắc', text: 'Vào chơi Tiến Lên', url }).catch(() => {}); return; }
@@ -3696,6 +3767,7 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'ledger': modal = 'ledger'; render(); break;
+    case 'shotMoney': shotMoney(); break;
     case 'exportGames': modal = null; render(); exportGames(); break;
     case 'closeModal': modal = null; render(); break;
     case 'newSession': {
