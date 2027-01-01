@@ -10,7 +10,7 @@
 // Mở sẵn kết nối + tải trước mã game và thư viện Firebase song song, thay vì đợi lần lượt từng file (vào phòng / tự tải lại nhanh hơn).
 (() => {
   if (window.__FIREBASE_SDK__ || /[?&]sim\b/.test(location.search) || location.protocol === 'file:') return; // bản thử / bài test
-  const v = '20270101a', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
+  const v = '20270101b', sdk = 'https://www.gstatic.com/firebasejs/12.18.0/';
   const add = (rel, href, cors) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (cors) l.crossOrigin = ''; document.head.appendChild(l); };
   add('preconnect', 'https://tlmb-a1a4a-default-rtdb.asia-southeast1.firebasedatabase.app', true);
   add('preconnect', 'https://www.gstatic.com', true);
@@ -929,7 +929,7 @@
 <div id="nxLayer"></div>
 <script type="module">
 // Đổi APP_V mỗi lần cập nhật để trình duyệt không dùng file cũ trong cache
-import * as E from './engine.mjs?v=20270101a';
+import * as E from './engine.mjs?v=20270101b';
 
 // ===== Vẽ lại theo từng phần =====
 // Mỗi lần trạng thái đổi vẫn dựng chuỗi HTML cho cả màn hình (đơn giản, khó sai), nhưng chỉ thay những phần tử thật sự đổi.
@@ -1196,15 +1196,44 @@ function startShuffle() {
   const layer = shuffleLayer = document.createElement('div'); layer.className = 'deal-fx'; document.body.appendChild(layer);
   const anchor = document.createElement('div'); anchor.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;visibility:hidden'; layer.appendChild(anchor);
   shufFollow();
-  for (let i = 0; i < 10; i++) {
-    const d = document.createElement('div'); d.className = 'fx-card'; d.style.left = -i * 0.4 + 'px'; d.style.top = -i * 0.7 + 'px'; anchor.appendChild(d);
-    const s = i % 2 ? 1 : -1;
-    d.animate([{ transform: 'translateX(0) rotate(0)' }, { transform: `translateX(${s * 34}px) rotate(${s * 9}deg)`, offset: 0.35 }, { transform: 'translateX(0) rotate(0)', offset: 0.7 }, { transform: 'translateX(0) rotate(0)' }],
-      { duration: 820, delay: i * 10, iterations: Infinity, easing: 'ease-in-out' });
+  const cards = [];
+  for (let i = 0; i < SHUF_N; i++) {
+    const d = document.createElement('div'); d.className = 'fx-card'; d.style.left = -i * 0.35 + 'px'; d.style.top = -i * 0.6 + 'px'; d.style.zIndex = i; anchor.appendChild(d); cards.push(d);
   }
+  // mỗi lượt xào một kiểu ngẫu nhiên; cùng ván thì mọi máy ra cùng một kiểu (chọn theo số ván)
+  const pd = S && S.pendingDeal, key = [...ROOM].reduce((t, ch) => (t * 31 + ch.charCodeAt(0)) % 9973, 7);
+  const st = SHUF_STYLES[Math.floor(shufRnd((S ? S.gameNo : 0) + 1, key + ((pd && pd.redeal) ? 0.5 + (pd.redeal | 0) : 0)) * SHUF_STYLES.length) % SHUF_STYLES.length];
+  st.play(cards);
   layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
-  shuffleSnd = setInterval(() => swish(0.12), 820); swish(0.12);
+  shuffleSnd = setInterval(() => swish(0.12), st.dur); swish(0.12);
 }
+// Các kiểu xào (đã xem thử và chọn): lắc, xào Mỹ (riffle + bắc cầu), xào tay (overhand), chẻ 3 xấp, xoáy trên chiếu.
+// Mỗi kiểu là một vòng lặp ngắn, cắt ngang lúc nào cũng trông tự nhiên; bài luôn gom về giữa nên chia ra liền mạch.
+const SHUF_N = 12;
+const shufT = (x, y, r = 0, s = 1) => `translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;
+const shufRnd = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+const SHUF_E = 'cubic-bezier(.45,.05,.35,1)';
+const SHUF_STYLES = [
+  { id: 'lac', dur: 820, play: (cs) => cs.forEach((d, i) => { const s = i % 2 ? 1 : -1, T = shufT;
+    d.animate([{ transform: T(0, 0) }, { transform: T(s * 34, 0, s * 9), offset: .35 }, { transform: T(0, 0), offset: .7 }, { transform: T(0, 0) }], { duration: 820, delay: i * 10, iterations: Infinity, easing: 'ease-in-out' }); }) },
+  { id: 'my', dur: 1500, play: (cs) => cs.forEach((d, i) => { const T = shufT, L = i < SHUF_N / 2, s = L ? -1 : 1, k = L ? i : i - SHUF_N / 2, drop = .3 + k * .045 + (L ? 0 : .022), z = k * 2 + (L ? 0 : 1);
+    d.animate([{ transform: T(0, 0), zIndex: i }, { transform: T(s * 52, 6, s * -14), offset: .2, zIndex: i }, { transform: T(s * 52, 6, s * -14), offset: drop, zIndex: z },
+      { transform: T(s * 4, -4 - k, 0), offset: Math.min(drop + .12, .7), zIndex: z }, { transform: T(0, -16, 0, 1.04), offset: .8, zIndex: z }, { transform: T(0, 0), offset: .92, zIndex: z }, { transform: T(0, 0), zIndex: i }],
+      { duration: 1500, iterations: Infinity, easing: SHUF_E }); }) },
+  { id: 'tay', dur: 1600, play: (cs) => cs.forEach((d, i) => { const T = shufT, per = SHUF_N / 4, p = Math.floor(i / per), t0 = .06 + p * .2, z = 50 + p * 10 + i;
+    d.animate([{ transform: T(0, 0), zIndex: i }, { transform: T(0, 0), offset: t0, zIndex: i }, { transform: T(-26, -48, -10), offset: t0 + .08, zIndex: z },
+      { transform: T(0, -3 - p * 2, 0), offset: t0 + .16, zIndex: z }, { transform: T(0, -3 - p * 2, 0), offset: .9, zIndex: z }, { transform: T(0, 0), zIndex: i }],
+      { duration: 1600, iterations: Infinity, easing: SHUF_E }); }) },
+  { id: 'che', dur: 1700, play: (cs) => cs.forEach((d, i) => { const T = shufT, pos = [-62, 0, 62], back = [1, 2, 0], g = Math.floor(i / (SHUF_N / 3)), k = i % (SHUF_N / 3), z = back[g] * 20 + k, yy = -(back[g] * 4 + k) * .6;
+    d.animate([{ transform: T(0, 0), zIndex: i }, { transform: T(pos[g], -k * .6, 0), offset: .12 + g * .08, zIndex: i }, { transform: T(pos[g], -k * .6, 0), offset: .5 + back[g] * .1, zIndex: i },
+      { transform: T(0, -20 - k * .6, 0), offset: .58 + back[g] * .1, zIndex: z }, { transform: T(0, yy, 0), offset: .62 + back[g] * .1, zIndex: z }, { transform: T(0, yy, 0), offset: .95, zIndex: z }, { transform: T(0, 0), zIndex: i }],
+      { duration: 1700, iterations: Infinity, easing: SHUF_E }); }) },
+  { id: 'xoay', dur: 2000, play: (cs) => cs.forEach((d, i) => { const T = shufT, r = 30 + shufRnd(i, 1) * 52, a0 = shufRnd(i, 2) * 360, rot = shufRnd(i, 3) * 160 - 80;
+    const pt = (deg, rr) => [Math.cos(deg * Math.PI / 180) * rr * 1.25, Math.sin(deg * Math.PI / 180) * rr * .75];
+    const [x1, y1] = pt(a0, r), [x2, y2] = pt(a0 + 120, r * .9), [x3, y3] = pt(a0 + 240, r);
+    d.animate([{ transform: T(0, 0) }, { transform: T(x1, y1, rot), offset: .2 }, { transform: T(x2, y2, rot + 90), offset: .45 }, { transform: T(x3, y3, rot + 180), offset: .68 }, { transform: T(0, -i * .6, 0), offset: .88 }, { transform: T(0, 0) }],
+      { duration: 2000, iterations: Infinity, easing: 'ease-in-out' }); }) },
+];
 let shuffleSnd = null;
 function stopShuffle() {
   if (!shuffleLayer) return;
@@ -1442,7 +1471,7 @@ function WsTransport(onState, onError, onConn, onChat) {
 // Mỗi máy tự áp dụng thao tác của mình bằng transaction trên rooms/{room}; engine.mjs kiểm luật.
 async function FirebaseTransport(cfg, onState, onError, onConn, onChat) {
   const [AppM, A, D, core] = await Promise.all([
-    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20270101a'),
+    import(`${FB_SDK}/firebase-app.js`), import(`${FB_SDK}/firebase-auth.js`), import(`${FB_SDK}/firebase-database.js`), import('./room-core.mjs?v=20270101b'),
   ]);
   const app = AppM.initializeApp(cfg, 'tlmb-' + (params.get('p') || 'default')); // ?p=… = tài khoản ẩn danh riêng cho từng tab
   const auth = A.getAuth(app);
