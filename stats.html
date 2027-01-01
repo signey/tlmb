@@ -107,6 +107,8 @@
   @media (max-width: 520px) { body { font-size: 14px; } .tile .v { font-size: 19px; } th, td { padding: 5px 6px; } }
   /* hồ sơ từng người */
   .pcard h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .grp { font-size: 12px; padding: 1px 8px; border-radius: 10px; white-space: nowrap; background: rgba(255,255,255,.08); }
+  .grp.g0 { background: rgba(224,104,92,.25); color: #ff9a8f; } .grp.g1 { background: rgba(224,180,92,.18); color: #f0c878; } .grp.g3 { background: rgba(95,179,124,.15); color: #a8dcb8; } .grp.g4 { background: rgba(95,179,124,.28); color: #7fd89c; }
   .score { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 6px 0 2px; }
   .score b { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
   .sec { margin-top: 14px; }
@@ -160,7 +162,7 @@
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
 
 <script type="module">
-import * as C from './stats-core.mjs?v=20261214c';
+import * as C from './stats-core.mjs?v=20270101g';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -336,9 +338,9 @@ function viewTong(gs) {
   const dur = sm.playMs / 60000;
   const rows = sm.players.map((p) => `<tr><td>${dotp(p.s)}${pname(p.s)}</td><td>${p.games}</td><td>${p.wins}</td><td>${d1(p.exp)}</td><td class="${cls(p.dev)}">${sgn1(p.dev)}</td>
     <td class="${cls(p.net)}">${k(p.net)}</td><td>${ka(p.avgWin)}</td><td>${ka(p.avgLoss)}</td><td>${p.heavy}/${p.losses}</td><td>${d1(p.left)}</td><td>${d1(p.oppLeft)}</td>
-    <td>${d1(p.score)}</td><td>${pct(p.lockPct)}</td><td>${d1(p.lockScore)}</td><td>${d1(p.otherScore)}</td><td>${p.openWins}/${p.opens}</td><td>${pct(p.pairPct)}</td><td>${d1(p.think)}</td><td>${p.chopsMade}/${p.chopsTaken}</td></tr>`).join('');
+    <td>${pct(p.good)}</td><td>${pct(p.lockPct)}</td><td>${pct(p.lockGood)}</td><td>${pct(p.otherGood)}</td><td>${p.openWins}/${p.opens}</td><td>${pct(p.pairPct)}</td><td>${d1(p.think)}</td><td>${p.chopsMade}/${p.chopsTaken}</td></tr>`).join('');
   const prs = sm.pairs.map((x) => `<tr><td>${dotp(x.a)}${pname(x.a)} – ${dotp(x.b)}${pname(x.b)}</td><td>${x.games}</td><td>${x.winsA}–${x.games - x.winsA}</td><td>${d1(x.expA)}</td>
-    <td class="${cls(x.netA)}">${k(x.netA)}</td><td>${d1(x.scoreA)} / ${d1(x.scoreB)}</td><td>${x.locksA} / ${x.locksB}</td><td>${x.opensA} / ${x.games - x.opensA}</td></tr>`).join('');
+    <td class="${cls(x.netA)}">${k(x.netA)}</td><td>${pct(x.goodA)} / ${pct(x.goodB)}</td><td>${x.locksA} / ${x.locksB}</td><td>${x.opensA} / ${x.games - x.opensA}</td></tr>`).join('');
   const ch = cumChart(gs);
   const box = document.createElement('div');
   box.innerHTML = `
@@ -352,13 +354,16 @@ function viewTong(gs) {
     <div class="card"><h2>Từng người</h2>
       <div class="note">“Theo bài” là số ván đáng thắng nếu chỉ tính bài lúc chia (hệ số ${sm.k}). “Lệch” = thắng thật − theo bài.</div>
       <div class="scroll"><table><thead><tr><th>Người</th><th>Ván</th><th>Thắng</th><th>Theo bài</th><th>Lệch</th><th>Tiền</th><th>TB mỗi ván thắng</th><th>TB mỗi ván thua</th><th>Thua còn ≥8 lá</th><th>Lá còn khi thua</th><th>Đối thủ còn khi thắng</th>
-      <th>Điểm bài TB</th><th>Tự giữ ván</th><th>Bài khi giữ</th><th>Bài khi không</th><th>Đi trước: thắng/ván</th><th>Đánh đôi nguyên bộ</th><th>Giây nghĩ</th><th>Chặt/bị chặt</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+      <th>Bài đẹp trở lên</th><th>Tự giữ ván</th><th>Bài đẹp khi giữ</th><th>Bài đẹp khi không giữ</th><th>Đi trước: thắng/ván</th><th>Đánh đôi nguyên bộ</th><th>Giây nghĩ</th><th>Chặt/bị chặt</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+    <div class="card"><h2>Nhóm bài được chia</h2>
+      <div class="note">Mỗi tay bài xếp vào 5 nhóm, mỗi nhóm chiếm khoảng 1/5 số tay. Ô trên: tỉ lệ tay bài; ô dưới: thắng / số tay trong nhóm.</div>
+      <div class="scroll"><table><thead><tr><th>Người</th>${C.GROUPS.map((n, i) => `<th><span class="grp g${i}">${n}</span></th>`).join('')}</tr></thead><tbody>${sm.players.map((p) => `<tr><td>${dotp(p.s)}${pname(p.s)}</td>${p.grp.map((c, i) => `<td>${pct(p.games ? (100 * c) / p.games : null)}<br><span class="mut">${p.grpWin[i]}/${c}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
     ${prs ? `<div class="card"><h2>Đấu tay đôi</h2><div class="note">Chỉ các ván 2 người. Số liệu ghi theo người đứng trước.</div>
-      <div class="scroll"><table><thead><tr><th>Cặp</th><th>Ván</th><th>Thắng–thua</th><th>Theo bài</th><th>Tiền</th><th>Điểm bài</th><th>Tự giữ ván</th><th>Đi trước</th></tr></thead><tbody>${prs}</tbody></table></div></div>` : ''}
+      <div class="scroll"><table><thead><tr><th>Cặp</th><th>Ván</th><th>Thắng–thua</th><th>Theo bài</th><th>Tiền</th><th>Bài đẹp trở lên</th><th>Tự giữ ván</th><th>Đi trước</th></tr></thead><tbody>${prs}</tbody></table></div></div>` : ''}
     ${shameCard(sm)}
     <details class="card"><summary>Cách tính</summary><ul>
-      <li>Điểm bài = 3 × số lá 2 + số lá A + 3 × số tứ quý, cộng 2 nếu có từ 3 đôi thông. Chỉ để so ai được chia bài mạnh hơn.</li>
-      <li>Khả năng thắng mỗi ván tăng theo điểm bài (gấp khoảng ${Math.exp(sm.k).toFixed(2)} lần mỗi điểm), hệ số chọn cho khớp nhất với các ván đang xem (từ 30 ván trở lên).</li>
+      <li>Nhóm bài (rất xấu → rất đẹp) xếp theo điểm = 3 × số lá 2 + 1,5 × số lá A + số lá K + 2 nếu có tứ quý − 0,5 × số lá rác + 0,5 × số chất có lá Q, K hoặc A. Lá rác là lá 3 đến 10 đứng lẻ, không nằm trong đôi cùng màu, sám, tứ quý hay sảnh cùng chất. Phần chất có vì phải chặn cùng chất: lá to dồn một chất dễ nằm chết trên tay. Mốc: rất xấu ≤ 1, xấu 1,5–3, trung bình 3,5–5, đẹp 5,5–7, rất đẹp ≥ 7,5 (mỗi nhóm khoảng 1/5 số tay). “Bài đẹp trở lên” = nhóm đẹp và rất đẹp.</li>
+      <li>“Theo bài”: khả năng thắng mỗi ván tăng theo điểm bài ở trên (gấp khoảng ${Math.exp(sm.k).toFixed(2)} lần mỗi điểm), hệ số chọn cho khớp nhất với các ván đang xem (từ 30 ván trở lên).</li>
       <li>“Tự giữ ván” là người bấm “Không chia lại” để giữ ván vừa chia. “Đánh đôi nguyên bộ”: trong các đôi/sám được chia (không tính 2), bao nhiêu được đánh ra nguyên bộ.</li>
       <li>Giây nghĩ là trung vị, chỉ tính nước đánh do người bấm.</li></ul></details>`;
   box.querySelector('#cumbox').appendChild(ch.el);
@@ -501,7 +506,7 @@ function renderGame() {
   const seatsHtml = g.seats.map((s) => {
     const cur = new Set(st.hands[s]), justPlayed = mv && mv.s === s && mv.k !== 'x' ? new Set(mv.c) : new Set();
     const all = [...rec.hands0[s]].sort((a, b) => a - b);
-    return `<div class="seat ${st.turn === s && i < rec.moves.length ? 'turn' : ''}"><div class="nm"><span>${dotp(s)}<b>${pname(s)}</b> <span class="mut">· còn ${st.hands[s].length} lá · điểm bài ${g.score[s]}${rec.voteBy === s ? ' · tự giữ ván' : ''}${rec.opener === s ? ' · đi trước' : ''}</span></span><span class="${cls(g.delta[s])}">${k(g.delta[s])}</span></div>
+    return `<div class="seat ${st.turn === s && i < rec.moves.length ? 'turn' : ''}"><div class="nm"><span>${dotp(s)}<b>${pname(s)}</b> <span class="mut">· còn ${st.hands[s].length} lá · bài ${C.GROUPS[g.grp[s]].toLowerCase()}${rec.voteBy === s ? ' · tự giữ ván' : ''}${rec.opener === s ? ' · đi trước' : ''}</span></span><span class="${cls(g.delta[s])}">${k(g.delta[s])}</span></div>
       <div class="cards">${all.map((c) => cd(c, justPlayed.has(c) ? 'just gone' : cur.has(c) ? '' : 'gone')).join('')}</div></div>`;
   }).join('');
   const tb = st.table ? `<div class="who">${pname(st.table.seat)} đánh</div><div class="cards">${st.table.cards.map((c) => cd(c)).join('')}</div>` : `<div class="who">${i >= rec.moves.length ? 'Hết ván' : 'Bàn trống · ' + pname(st.turn) + ' mở vòng'}</div>`;

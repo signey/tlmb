@@ -12,17 +12,35 @@ export const isRed = (c) => (c & 3) >= 2;
 export const SESSION_GAP = 45 * 60 * 1000; // nghỉ quá 45 phút = sang buổi chơi mới
 export const FAST_MS = 2000; // bỏ lượt trong 2 giây = "bỏ nhanh"
 
-// Điểm bài lúc chia: 3 × số lá 2 + số lá A + 3 × số tứ quý (không tính tứ quý 2), +2 nếu có từ 3 đôi thông.
+// Nhóm bài lúc chia (rất xấu → rất đẹp), theo điểm bài có tính chất:
+//   điểm = 3 × lá 2 + 1,5 × lá A + 1 × lá K + 2 nếu có tứ quý − 0,5 × lá rác + 0,5 × số chất có lá Q, K hoặc A
+//   lá rác: lá 3 → 10 đứng lẻ, không nằm trong đôi cùng màu, sám, tứ quý hay sảnh cùng chất (≥ 3 lá);
+//   chất: luật phải chặn cùng chất, lá to dồn một chất dễ nằm chết trên tay (lá 2 không tính vì 2 chặn mọi chất).
+// Mỗi nhóm khoảng 1/5 số tay chia ra. Điểm chỉ dùng bên trong để xếp nhóm và tính "theo bài".
+export const GROUPS = ['Rất xấu', 'Xấu', 'Trung bình', 'Đẹp', 'Rất đẹp'];
+const GROUP_MAX = [1, 3, 5, 7, Infinity];
 export function handScore(hand) {
-  const cnt = new Array(13).fill(0);
-  for (const c of hand) cnt[R(c)]++;
-  let s = 3 * cnt[12] + cnt[11];
-  for (let r = 0; r < 12; r++) if (cnt[r] === 4) s += 3;
-  let run = 0, best = 0;
-  for (let r = 0; r < 12; r++) { run = cnt[r] >= 2 ? run + 1 : 0; best = Math.max(best, run); }
-  if (best >= 3) s += 2;
-  return s;
+  const byR = Array.from({ length: 13 }, () => []);
+  for (const c of hand) byR[R(c)].push(c);
+  const used = new Set();
+  let quad = 0;
+  for (let r = 0; r < 12; r++) {
+    const g = byR[r];
+    if (g.length === 4) { quad = 1; g.forEach((c) => used.add(c)); }
+    else if (g.length === 3) g.forEach((c) => used.add(c));
+    else if (g.length === 2 && isRed(g[0]) === isRed(g[1])) g.forEach((c) => used.add(c));
+  }
+  for (let s = 0; s < 4; s++) { // sảnh cùng chất, không có 2
+    let run = [];
+    const flush = () => { if (run.length >= 3) run.forEach((c) => used.add(c)); run = []; };
+    for (let r = 0; r < 12; r++) { const c = r * 4 + s; if (hand.includes(c)) run.push(c); else flush(); }
+    flush();
+  }
+  const junk = hand.filter((c) => !used.has(c) && R(c) <= 7).length;
+  const cover = [0, 1, 2, 3].filter((s) => hand.some((c) => (c & 3) === s && R(c) >= 9 && R(c) !== 12)).length;
+  return 3 * byR[12].length + 1.5 * byR[11].length + byR[10].length + 2 * quad - 0.5 * junk + 0.5 * cover;
 }
+export const handGroup = (score) => (score == null ? null : GROUP_MAX.findIndex((m) => score <= m + 1e-9));
 
 // ===== Chuẩn hoá biên bản =====
 export function gameId(room, no) { return `${room}/${String(no).padStart(6, '0')}`; }
@@ -33,6 +51,7 @@ export function normalize(room, rec) {
     id: gameId(room, rec.no), room, no: rec.no, v: rec.v, t0: rec.dealtAt, t1: rec.endAt || rec.dealtAt,
     names: rec.names || NAMES, seats, np: seats.length, rec,
     winner: rec.result.winner, delta: rec.result.delta, score: rec.hands0.map((h) => (h && h.length ? handScore(h) : null)),
+    grp: rec.hands0.map((h) => (h && h.length ? handGroup(handScore(h)) : null)),
   };
 }
 
@@ -164,12 +183,12 @@ const median = (a) => { if (!a.length) return null; const b = [...a].sort((x, y)
 
 // Mức thắng "theo bài": khả năng thắng mỗi ván tỉ lệ exp(k × điểm bài); k chọn cho khớp nhất với các ván đang xét.
 export function fitK(games) {
-  if (games.length < 30) return 0.33;
+  if (games.length < 30) return 0.45;
   const ll = (k) => games.reduce((t, g) => {
     const z = g.seats.reduce((a, s) => a + Math.exp(k * g.score[s]), 0);
     return t + k * g.score[g.winner] - Math.log(z);
   }, 0);
-  let best = 0.33, bv = -Infinity;
+  let best = 0.45, bv = -Infinity;
   for (let k = 0; k <= 1.2001; k += 0.01) { const v = ll(k); if (v > bv) { bv = v; best = k; } }
   return Math.round(best * 100) / 100;
 }
@@ -179,7 +198,7 @@ export function summarize(games, anal) {
   const k = fitK(games);
   const P = {};
   const get = (s) => (P[s] ||= { s, name: NAMES[s], games: 0, wins: 0, exp: 0, net: 0, winAmt: [], lossAmt: [], heavy: 0, losses: 0, left: [], oppLeft: [],
-    score: [], locks: 0, lockLost: 0, lockLostMoney: 0, lockWorst: null, lockScore: [], otherScore: [], opens: 0, openWins: 0, pairsDealt: 0, pairsKept: 0, think: [], chopsMade: 0, chopsTaken: 0, twos: 0 });
+    score: [], grp: [0, 0, 0, 0, 0], grpWin: [0, 0, 0, 0, 0], locks: 0, lockLost: 0, lockLostMoney: 0, lockWorst: null, lockScore: [], otherScore: [], opens: 0, openWins: 0, pairsDealt: 0, pairsKept: 0, think: [], chopsMade: 0, chopsTaken: 0, twos: 0 });
   let strongerWon = 0, strongerKnown = 0, op2 = 0, op2w = 0;
   for (const g of games) {
     const rec = g.rec, top = Math.max(...g.seats.map((s) => g.score[s])), strong = g.seats.filter((s) => g.score[s] === top);
@@ -188,12 +207,13 @@ export function summarize(games, anal) {
     for (const s of g.seats) {
       const p = get(s), d = g.delta[s];
       p.games++; p.net += d; p.exp += pWin(g, s, k); p.score.push(g.score[s]); p.twos += rec.hands0[s].filter(two).length;
+      const gi = g.grp[s]; p.grp[gi]++; if (g.winner === s) p.grpWin[gi]++;
       if (g.winner === s) { p.wins++; p.winAmt.push(d); p.oppLeft.push(mean(g.seats.filter((x) => x !== s).map((x) => rec.left[x].length))); }
       else { p.losses++; p.lossAmt.push(d); p.left.push(rec.left[s].length); if (rec.left[s].length >= 8) p.heavy++; }
       if (rec.voteBy === s) {
-        p.locks++; p.lockScore.push(g.score[s]);
+        p.locks++; p.lockScore.push(g.grp[s] >= 3 ? 1 : 0);
         if (g.winner !== s) { p.lockLost++; p.lockLostMoney += d; if (!p.lockWorst || d < p.lockWorst.d) p.lockWorst = { d, no: g.no, room: g.room, left: rec.left[s].length }; }
-      } else p.otherScore.push(g.score[s]);
+      } else p.otherScore.push(g.grp[s] >= 3 ? 1 : 0);
       if (rec.opener === s && !rec.firstGame) { p.opens++; if (g.winner === s) p.openWins++; }
     }
     for (const c of rec.result.chops || []) { if (P[c.by]) P[c.by].chopsMade++; if (P[c.victim]) P[c.victim].chopsTaken++; }
@@ -206,7 +226,7 @@ export function summarize(games, anal) {
   const players = Object.values(P).sort((a, b) => b.games - a.games).map((p) => ({
     s: p.s, name: p.name, games: p.games, wins: p.wins, exp: p.exp, dev: p.wins - p.exp, net: p.net,
     avgWin: mean(p.winAmt), avgLoss: mean(p.lossAmt), heavy: p.heavy, losses: p.losses, left: mean(p.left), oppLeft: mean(p.oppLeft),
-    score: mean(p.score), lockPct: p.games ? (100 * p.locks) / p.games : null, locks: p.locks, lockScore: mean(p.lockScore), otherScore: mean(p.otherScore), lockLost: p.lockLost, lockLostMoney: p.lockLostMoney, lockWorst: p.lockWorst,
+    score: mean(p.score), grp: p.grp, grpWin: p.grpWin, good: p.games ? (100 * (p.grp[3] + p.grp[4])) / p.games : null, lockPct: p.games ? (100 * p.locks) / p.games : null, locks: p.locks, lockGood: p.lockScore.length ? 100 * mean(p.lockScore) : null, otherGood: p.otherScore.length ? 100 * mean(p.otherScore) : null, lockLost: p.lockLost, lockLostMoney: p.lockLostMoney, lockWorst: p.lockWorst,
     opens: p.opens, openWins: p.openWins, pairPct: p.pairsDealt ? (100 * p.pairsKept) / p.pairsDealt : null, pairsDealt: p.pairsDealt, pairsKept: p.pairsKept,
     think: median(p.think) == null ? null : median(p.think) / 1000, chopsMade: p.chopsMade, chopsTaken: p.chopsTaken, twos: p.twos,
   }));
@@ -216,11 +236,11 @@ export function summarize(games, anal) {
     if (g.np !== 2) continue;
     const [a, b] = g.seats, key = `${a}-${b}`, x = (pairs[key] ||= { a, b, games: 0, winsA: 0, expA: 0, netA: 0, scoreA: [], scoreB: [], locksA: 0, locksB: 0, opensA: 0 });
     x.games++; if (g.winner === a) x.winsA++; x.expA += pWin(g, a, k); x.netA += g.delta[a];
-    x.scoreA.push(g.score[a]); x.scoreB.push(g.score[b]);
+    x.scoreA.push(g.grp[a] >= 3 ? 1 : 0); x.scoreB.push(g.grp[b] >= 3 ? 1 : 0);
     if (g.rec.voteBy === a) x.locksA++; if (g.rec.voteBy === b) x.locksB++;
     if (g.rec.opener === a) x.opensA++;
   }
-  const pairList = Object.values(pairs).sort((p, q) => q.games - p.games).map((x) => ({ ...x, scoreA: mean(x.scoreA), scoreB: mean(x.scoreB) }));
+  const pairList = Object.values(pairs).sort((p, q) => q.games - p.games).map((x) => ({ ...x, goodA: 100 * mean(x.scoreA), goodB: 100 * mean(x.scoreB) }));
   const t0 = games.length ? games[0].t0 : null, t1 = games.length ? games[games.length - 1].t1 : null;
   const playMs = games.reduce((t, g) => t + Math.max(0, g.t1 - g.t0), 0);
   return { k, players, pairs: pairList, n: games.length, n2: games.filter((g) => g.np === 2).length, t0, t1, playMs,
