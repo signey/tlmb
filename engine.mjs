@@ -379,10 +379,12 @@ export const formatMoney = (v) => {
 
 // ================= ROOM STATE MACHINE =================
 export const TURN_MS = 20000;
-export const AUTOPASS_MS = 10000; // không có bài chặn → tự bỏ lượt sau 10s
+// Không có bài chặn: vẫn để đủ cả lượt (20s) rồi mới tự bỏ, như mọi lượt — mốc tự bỏ sớm hơn (trước đây 10s) làm lộ
+// "người này không chặn được" (thanh thời gian tụt nhanh, cứ đúng giây thứ 10 là bỏ). Tự bỏ kiểu này không tính là hết giờ.
+export const AUTOPASS_MS = TURN_MS;
 // Phiên bản app: tăng mỗi lần deploy (so sánh dạng chuỗi YYYYMMDD + chữ cái).
 // Phòng lưu phiên bản của máy ghi gần nhất; máy chạy bản cũ hơn sẽ không được ghi và phải tải lại.
-export const APP_V = '20270101b';
+export const APP_V = '20270102a';
 export const SEATS = 4;
 export const PLAYERS = ['Tùng', 'Việt', 'VA', 'Duy']; // 4 người chơi cố định, mỗi người một slot
 export const HISTORY_MAX = 100;
